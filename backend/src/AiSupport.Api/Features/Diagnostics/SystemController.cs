@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace AiSupport.Api.Features.Diagnostics;
 
@@ -8,10 +9,12 @@ namespace AiSupport.Api.Features.Diagnostics;
 // "Knowledge Base" in one folder instead of hunting across Controllers/, Models/, Services/.
 [ApiController]
 [Route("api/system")]
+[AllowAnonymous]   // public diagnostics; the fallback policy would otherwise require a token
+
 public class SystemController(IWebHostEnvironment environment) : ControllerBase
 {
     // GET /api/system/info
-    // The React app calls this in Chunk 1.2 to prove frontend â†” backend communication.
+    // The React app calls this in Chunk 1.2 to prove frontend <-> backend communication.
     [HttpGet("info")]
     public ActionResult<SystemInfoResponse> GetInfo()
     {

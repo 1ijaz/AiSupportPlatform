@@ -161,6 +161,33 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **FK delete behaviour:** users → business is `RESTRICT` (deleting a tenant must be deliberate); Identity's child tables
   (claims, logins, tokens) `CASCADE` with their user.
 
+### Chunk 2.3: Register, login & JWT
+- **Authentication vs authorization:** authentication = *who are you* (JwtBearer turns a valid token into `HttpContext.User`);
+  authorization = *may you do this* (policies). `UseAuthentication()` must come before `UseAuthorization()`.
+- **JWT anatomy:** `header.payload.signature`, Base64Url. The payload is **readable by anyone**, not encrypted.
+  The HMAC-SHA256 signature makes it **tamper-proof**: editing `business_id` → 401 (tested). Never put secrets in claims.
+- **Validation we enforce:** signature, issuer, audience, expiry (30 s clock skew instead of the 5 min default), and
+  **only HS256** (`ValidAlgorithms`), which blocks `alg: none` forgeries (tested).
+- **Our claims:** `sub` (user id), `email`, `business_id` (tenant), `jti` (unique id for future revocation).
+  `MapInboundClaims = false` keeps those names instead of long XML-era URIs.
+- **Symmetric key:** whoever knows the signing key can mint tokens for any business, so it lives in user-secrets,
+  is ≥ 256 bits, and is validated at startup.
+- **Stateless trade-off:** the server stores no sessions, but a token can't be revoked before it expires.
+  Hence short lifetime (60 min). Refresh tokens / revocation would be the production next step.
+- **Secure by default:** `FallbackPolicy = RequireAuthenticatedUser`, so every endpoint needs a token unless it says
+  `[AllowAnonymous]`. Side effect: unknown URLs return 401 to anonymous callers (404 once authenticated), which also
+  avoids revealing which routes exist.
+- **One transaction without `BeginTransaction`:** register tracks the new `Business`, and `UserManager.CreateAsync` calls
+  `SaveChangesAsync` on the same scoped context, so both rows are inserted together. (An explicit transaction would need
+  `CreateExecutionStrategy().ExecuteAsync(...)` because of `EnableRetryOnFailure`.)
+- **User enumeration defences:** identical 401 message for unknown email and wrong password, plus a dummy hash check
+  for unknown emails so response times match. Registration still says "email already registered": a usability trade-off
+  most sites accept (rate limiting reduces its value to attackers).
+- **Lockout + rate limiting are complementary:** lockout = many guesses against ONE account; fixed-window rate limit
+  (10/min per IP on `/api/auth/*`) = many accounts from ONE client.
+- **Gotcha found by testing:** on positional records, use `[Required] string Email`, not `[property: Required]`.
+  MVC throws (500) for the property-targeted form.
+
 ---
 
 ## Part E: Interview Notes
@@ -181,6 +208,11 @@ The LLM is a **smart new support employee who knows nothing about your company**
   requests causes concurrency bugs and memory growth. Scoped = one unit of work per request.
 - *"Code-first migrations in production?"* Generate an idempotent SQL script (`migrations script --idempotent`) or a
   migration bundle and run it in deployment, rather than calling `Database.Migrate()` at app startup.
+- *"Where should a SPA store a JWT?"* See Chunk 2.5 notes: memory (safest, lost on refresh), localStorage
+  (survives refresh, readable by XSS), or an httpOnly cookie (not readable by JS, but needs CSRF protection).
+- *"Is a JWT encrypted?"* No, only signed (JWS). Anyone can decode the payload; the signature only proves integrity.
+- *"How do you log someone out with JWTs?"* The client deletes the token; the server can't invalidate it before expiry
+  without extra state (deny-list by `jti`, or short access tokens + revocable refresh tokens).
 - *"Why IHttpClientFactory?"* Connection pooling and DNS refresh without socket exhaustion, plus central configuration.
 - *"Why cancel fetches on unmount?"* Avoid wasted work, race conditions (an old slow response overwriting
   a newer one), and state updates on unmounted components.

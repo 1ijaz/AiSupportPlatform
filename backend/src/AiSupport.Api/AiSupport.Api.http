@@ -1,7 +1,10 @@
 @AiSupport.Api_HostAddress = http://localhost:5080
 
-### Liveness check. Expect "Healthy"
+### Readiness: JSON status of PostgreSQL + Qdrant
 GET {{AiSupport.Api_HostAddress}}/health
+
+### Liveness: is the process up?
+GET {{AiSupport.Api_HostAddress}}/health/live
 
 ### System info (pattern for all feature controllers)
 GET {{AiSupport.Api_HostAddress}}/api/system/info
@@ -9,3 +12,28 @@ Accept: application/json
 
 ### OpenAPI document
 GET {{AiSupport.Api_HostAddress}}/openapi/v1.json
+
+### Register a business + owner (returns accessToken). Change the email each time.
+# @name register
+POST {{AiSupport.Api_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "businessName": "Acme Shoes",
+  "email": "owner@acme.example",
+  "password": "correct horse battery"
+}
+
+### Login
+# @name login
+POST {{AiSupport.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "owner@acme.example",
+  "password": "correct horse battery"
+}
+
+### Who am I? Uses the token from the login request above.
+GET {{AiSupport.Api_HostAddress}}/api/auth/me
+Authorization: Bearer {{login.response.body.$.accessToken}}

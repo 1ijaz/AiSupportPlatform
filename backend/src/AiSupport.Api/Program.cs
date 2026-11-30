@@ -1,9 +1,17 @@
 using AiSupport.Api.Common.Configuration;
 using AiSupport.Api.Common.Errors;
 using AiSupport.Api.Common.Health;
+using AiSupport.Api.Common.OpenApi;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
+using AiSupport.Api.Features.Auth;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpLogging;
@@ -83,7 +91,7 @@ builder.Services.AddControllers();
 
 // Generates an OpenAPI (Swagger) JSON description of every endpoint at /openapi/v1.json.
 // This is built into .NET 9+, so the Swashbuckle package is no longer needed.
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddDocumentTransformer<BearerSecuritySchemeTransformer>());
 
 // ── Infrastructure: PostgreSQL + Qdrant ─────────────────────────────────────
 // The connection string (with password) comes from user-secrets, written by
@@ -139,6 +147,66 @@ builder.Services.AddIdentityCore<AppUser>(options =>
     .AddEntityFrameworkStores<AppDbContext>()  // store users in AppDbContext → PostgreSQL
     .AddSignInManager();                       // password checks WITH lockout counting (used by login)
 
+// ── Authentication (JWT bearer) + Authorization ─────────────────────────────
+builder.Services.AddOptions<JwtSettings>()
+    .Bind(builder.Configuration.GetSection(JwtSettings.SectionName))
+    .ValidateDataAnnotations()
+    .Validate(JwtSettings.HasStrongKey, "Jwt:SigningKey must be Base64 for at least 32 random bytes (256 bits).")
+    .ValidateOnStart();
+
+builder.Services.AddSingleton(TimeProvider.System);   // injectable clock → tests can control "now"
+builder.Services.AddSingleton<ITokenService, JwtTokenService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+
+// AUTHENTICATION = "who are you?" The JwtBearer handler reads "Authorization: Bearer <token>",
+// checks the signature, issuer, audience and expiry, and turns the claims into HttpContext.User.
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<IOptions<JwtSettings>>((bearer, jwt) =>
+    {
+        // Keep JWT claim names as-is ("sub", "business_id"). By default .NET renames "sub" to a long
+        // XML-era URI (http://schemas.xmlsoap.org/.../nameidentifier), which confuses everyone.
+        bearer.MapInboundClaims = false;
+        bearer.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwt.Value.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwt.Value.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(jwt.Value.SigningKeyBytes),
+            // Only accept the algorithm we sign with. Blocks "algorithm confusion" attacks
+            // (e.g. a forged token claiming "alg":"none").
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),   // default is 5 minutes: too generous
+            NameClaimType = JwtRegisteredClaimNames.Email,
+        };
+    });
+
+// AUTHORIZATION = "are you allowed?" FallbackPolicy applies to every endpoint WITHOUT its own
+// [Authorize]/[AllowAnonymous]: SECURE BY DEFAULT. A new controller is protected even if we forget
+// the attribute; public endpoints must opt out explicitly with [AllowAnonymous]/.AllowAnonymous().
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
+// ── Rate limiting ───────────────────────────────────────────────────────────
+// Lockout protects ONE account; this limits how fast ONE client (IP) can hit the auth endpoints at all,
+// e.g. trying one common password against thousands of emails ("credential stuffing").
+var authRequestsPerMinute = builder.Configuration.GetValue("RateLimiting:AuthRequestsPerMinute", 10);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;  // default would be 503
+    options.AddPolicy(AuthController.RateLimitPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = authRequestsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+            }));
+});
+
 builder.Services.AddOptions<QdrantSettings>()
     .Bind(builder.Configuration.GetSection(QdrantSettings.SectionName))
     .ValidateDataAnnotations()   // enforces the [Required]/[Range] attributes on QdrantSettings
@@ -183,10 +251,10 @@ app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     // Exposes the OpenAPI JSON document...
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
     // ...and Scalar renders it as an interactive API explorer at /scalar.
     // Development-only: we don't want to publish our API surface in production.
-    app.MapScalarApiReference();
+    app.MapScalarApiReference().AllowAnonymous();
 }
 
 app.UseHttpsRedirection();
@@ -195,13 +263,20 @@ app.UseHttpsRedirection();
 //    must be answered before authentication/authorization would reject them.
 app.UseCors(FrontendCorsPolicy);
 
+// 5. Authentication BEFORE authorization: first establish WHO the caller is (from the JWT),
+//    then decide whether they may proceed. Swapped, every request would look anonymous.
+app.UseAuthentication();
 app.UseAuthorization();
+
+// 6. Rate limiting after routing/auth, so endpoint-specific policies ([EnableRateLimiting]) apply.
+app.UseRateLimiter();
 
 app.MapControllers();
 
+// Health endpoints stay public (monitoring tools don't log in); readiness hides error details outside Development.
 // LIVENESS: "is the process alive?" Runs no dependency checks (Predicate => false).
 // A container orchestrator would restart the app only if THIS fails.
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 
 // READINESS: "can the app do real work?" Checks PostgreSQL + Qdrant; JSON per dependency.
 // HTTP 200 when all are healthy, 503 if any is unhealthy.
@@ -209,6 +284,6 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 {
     Predicate = check => check.Tags.Contains("ready"),
     ResponseWriter = HealthResponseWriter.WriteJson,
-});
+}).AllowAnonymous();
 
 await app.RunAsync();
