@@ -267,6 +267,19 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **EF and constructors:** EF can bind constructor parameters to properties by name; when a constructor doesn't cover them,
   give EF a private parameterless one.
 
+### Chunk 3.3: Assistant management UI
+- **Feature folders on the frontend too:** `src/features/assistants/` holds the list and editor pages; `src/api/assistantsApi.ts`
+  mirrors the backend DTOs and limits (`assistantLimits` = `Assistant.*MaxLength`).
+- **One editor for create and edit:** `/assistants/new` and `/assistants/:id`. After a successful create, `navigate(..., { replace,
+  state: { created: true } })` swaps the URL to the new id so Back doesn't return to an empty "new" form.
+- **React reuses component instances** when the same component type renders at the same position, even across different
+  routes, so `useState` initial values are NOT recomputed. Found by the browser test: the "Assistant created." notice never
+  appeared. Fix: `<AssistantEditor key={id ?? 'new'} />`. A new key = a new instance with fresh state.
+- **Writing good system prompts is now a product feature:** the editor explains what instructions are, shows an example,
+  and counts characters against the server limit, because the prompt is resent on every chat turn (context window).
+- **UX for destructive actions:** confirm before delete; 404 from the API is shown as "does not exist" (it might really
+  belong to another business, and the UI doesn't reveal that either).
+
 ---
 
 ## Part E: Interview Notes

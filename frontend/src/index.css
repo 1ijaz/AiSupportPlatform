@@ -90,6 +90,49 @@ button:disabled { opacity: 0.6; cursor: default; }
 /* Forms */
 .auth-page { max-width: 420px; margin: 2rem auto; }
 .narrow-page { max-width: 560px; }
+.narrow-page.wide { max-width: 720px; }
+.small { font-size: 0.85em; }
+
+.page-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.page-header.start { justify-content: flex-start; }
+
+a.button {
+  display: inline-block;
+  padding: 0.35rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  text-decoration: none;
+}
+.button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.danger { color: var(--error-text); border-color: var(--error-text); background: transparent; }
+
+.table { width: 100%; border-collapse: collapse; padding: 0; }
+.table th, .table td { text-align: left; padding: 0.65rem 1rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.table th { color: var(--muted); font-weight: 500; font-size: 0.9em; }
+.table tr:last-child td { border-bottom: none; }
+
+.empty-state { text-align: center; }
+.empty-state p { margin: 0 0 0.5rem; }
+
+.badge { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.8em; font-weight: 600; }
+.badge-active { background: var(--success-bg); color: var(--success-text); }
+.badge-draft { background: var(--border); color: var(--muted); }
+
+.form textarea {
+  font: inherit;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+}
+.form textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.form label.checkbox { flex-direction: row; align-items: center; gap: 0.5rem; font-weight: 400; }
+.char-count { align-self: flex-end; }
+.char-count.near-limit { color: var(--error-text); }
+.readonly-field { display: flex; flex-direction: column; gap: 0.2rem; }
+.form-actions { display: flex; justify-content: space-between; gap: 1rem; }
 .status-success {
   padding: 0.6rem 1rem;
   border-radius: 6px;

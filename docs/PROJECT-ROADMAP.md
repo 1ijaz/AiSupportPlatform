@@ -27,7 +27,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 ## Phase 3: Business & Assistant Management
 - ✅ 3.1 Business profile API (get/update) + profile page
 - ✅ 3.2 `Assistant` entity (name, description, welcome message, system instructions, active, public key) + CRUD API
-- ⬜ 3.3 Assistant management UI: list, create/edit form, activate/deactivate
+- ✅ 3.3 Assistant management UI: list, create/edit form, activate/deactivate
 - ⬜ 3.4 Input validation + first xUnit unit tests for services
 
 ## Phase 4: Ollama Integration & First AI Chat
