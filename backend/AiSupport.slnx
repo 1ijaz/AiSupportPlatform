@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AiSupport.Api/AiSupport.Api.csproj" />
+  </Folder>
+</Solution>

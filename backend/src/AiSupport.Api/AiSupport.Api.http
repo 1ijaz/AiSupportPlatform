@@ -1,0 +1,11 @@
+@AiSupport.Api_HostAddress = http://localhost:5080
+
+### Liveness check. Expect "Healthy"
+GET {{AiSupport.Api_HostAddress}}/health
+
+### System info (pattern for all feature controllers)
+GET {{AiSupport.Api_HostAddress}}/api/system/info
+Accept: application/json
+
+### OpenAPI document
+GET {{AiSupport.Api_HostAddress}}/openapi/v1.json

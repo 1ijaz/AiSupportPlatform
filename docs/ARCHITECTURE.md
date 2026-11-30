@@ -1,0 +1,91 @@
+# Architecture
+
+## 1. Big Picture
+
+```
+ ┌──────────────────────┐         ┌─────────────────────────────────────────────┐
+ │ React (Vite, TS)     │  HTTPS  │ ASP.NET Core Web API (single process)       │
+ │                      │ ──────► │                                             │
+ │ • Admin app (JWT)    │  JSON / │  Controllers ─► Services ─► EF Core ─────────┼──► PostgreSQL
+ │ • Customer chat page │  SSE    │                    │                        │    (users, businesses,
+ │   (public, by key)   │ ◄────── │                    ├─► AI layer (M.E.AI) ───┼──► Ollama  (chat + embeddings)
+ └──────────────────────┘ stream  │                    ├─► Vector store ────────┼──► Qdrant  (document vectors)
+                                  │                    └─► Hangfire jobs ───────┼──► (doc processing, PG storage)
+                                  └─────────────────────────────────────────────┘
+```
+
+One backend, one frontend, three local dependencies. No microservices, no Redis/Kafka.
+
+## 2. Backend Structure
+
+A **single Web API project** organised by feature, plus a test project. This is deliberately simple:
+clean-architecture layering (Domain/Application/Infrastructure projects) adds ceremony that obscures
+the AI concepts we're here to learn. Folders give us the same separation without four projects.
+
+```
+backend/
+├── AiSupport.slnx
+├── src/AiSupport.Api/
+│   ├── Program.cs                 # DI registration, middleware pipeline
+│   ├── Common/                    # exception handling, tenant context, result helpers
+│   ├── Data/                      # AppDbContext, entity configurations, migrations
+│   ├── Domain/                    # entities: Business, Assistant, Document, Conversation, ...
+│   ├── Features/
+│   │   ├── Diagnostics/           # system info (✅ 1.1); not "System", which would shadow .NET's System namespace
+│   │   ├── Auth/                  # register/login, JWT issuing
+│   │   ├── Businesses/
+│   │   ├── Assistants/
+│   │   ├── KnowledgeBase/         # upload, extraction, chunking, ingestion job
+│   │   ├── Chat/                  # admin playground + public customer chat
+│   │   ├── Conversations/
+│   │   ├── Tools/                 # AI function-calling tools (Phase 9)
+│   │   ├── Agents/                # Agent Framework (Phase 10)
+│   │   └── Analytics/
+│   └── AI/                        # AI plumbing, provider-agnostic
+│       ├── AiServiceRegistration.cs   # the ONLY place that knows "Ollama"
+│       ├── Retrieval/             # RAG: embed query → search Qdrant → build context
+│       ├── VectorStore/           # Qdrant wrapper
+│       └── Prompts/               # system prompt templates
+└── tests/AiSupport.Tests/         # xUnit unit + integration tests
+```
+
+Each feature folder holds its controller, DTOs, and service (`IXxxService` + implementation).
+Repositories are **not** wrapped around EF Core (DbContext already is a unit of work/repository).
+
+## 3. Frontend Structure
+
+```
+frontend/src/
+├── api/          # typed API client (fetch wrapper, auth header, SSE stream reader)
+├── auth/         # AuthContext, ProtectedRoute
+├── components/   # shared UI (Layout, Button, Spinner, ErrorMessage)
+├── features/     # assistants/, knowledge-base/, chat/, conversations/, dashboard/
+├── pages/        # route-level components
+└── routes.tsx
+```
+
+## 4. Key Design Decisions
+
+| Decision | Choice | Why |
+|---|---|---|
+| AI provider coupling | Code depends only on `IChatClient` / `IEmbeddingGenerator<string, Embedding<float>>` | Swap Ollama → OpenAI/Azure by changing one registration |
+| Ollama connector | **OllamaSharp** (implements M.E.AI interfaces) | `Microsoft.Extensions.AI.Ollama` preview package was deprecated in favour of OllamaSharp |
+| Multi-tenancy | Shared database, `BusinessId` column on every tenant-owned table, EF Core **global query filters** fed from the JWT `business_id` claim | Simplest model that still enforces isolation automatically |
+| Vector tenancy | One Qdrant collection; every point carries `business_id` (+ `assistant_id`, `document_id`) in its payload; **every search is filtered** by `business_id` (payload index) | Standard approach; avoids one collection per tenant |
+| Customer access | Customers are anonymous; they reach an assistant via a public, unguessable `PublicKey`. Rate limited. | Customers shouldn't need accounts to get support |
+| Streaming | Server-Sent Events from `IAsyncEnumerable` (`GetStreamingResponseAsync`); frontend reads `fetch` body stream | One-way server→client token stream; simpler than SignalR |
+| Background work | Hangfire + `Hangfire.PostgreSql` | Doc processing (extract/chunk/embed) is slow on CPU; don't block the upload request. Reuses PostgreSQL, so no extra infra |
+| Text extraction | PdfPig (PDF), DocumentFormat.OpenXml (DOCX), plain read (TXT) | Free, pure .NET |
+| Qdrant client | `Qdrant.Client` directly (behind our own small interface) | More transparent for learning than a higher-level abstraction |
+| PostgreSQL | Use the **existing native PG 18** service, not Docker | Already installed and running |
+| Qdrant | Docker Compose, single container, data bind-mounted to D: | One small container; avoid filling C: |
+| Secrets | `dotnet user-secrets` in dev, environment variables otherwise | Never commit secrets |
+
+## 5. Security Principles (applied from Phase 2 onward)
+
+- Every admin endpoint requires JWT; tenant is taken from the **token**, never from request bodies.
+- Vector search is always filtered by `business_id`, so the AI can never "see" another tenant's documents.
+- AI tools (Phase 9) are typed C# methods with validated arguments. The AI *requests* an action; the backend decides whether to do it.
+- System prompts / internal instructions are never returned to the public chat endpoint.
+- Uploads: extension + content-type + magic-byte checks, size limit, stored outside web root under generated names.
+- Retrieved document text is treated as **untrusted data** in prompts (prompt-injection awareness).
