@@ -1,7 +1,10 @@
 using AiSupport.Api.Common.Configuration;
 using AiSupport.Api.Common.Errors;
+using AiSupport.Api.Common.Health;
 using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 
@@ -78,11 +81,43 @@ builder.Services.AddControllers();
 // This is built into .NET 9+, so the Swashbuckle package is no longer needed.
 builder.Services.AddOpenApi();
 
+// ── Infrastructure: PostgreSQL + Qdrant ─────────────────────────────────────
+// The connection string (with password) comes from user-secrets, written by
+// infra/postgres/setup-database.ps1. It is never stored in appsettings.json.
+// Fail fast with a helpful message rather than a cryptic error on the first DB call.
+var connectionString = builder.Configuration.GetConnectionString("Default")
+    ?? throw new InvalidOperationException(
+        "Connection string 'ConnectionStrings:Default' is missing. " +
+        "Run infra/postgres/setup-database.ps1 once to create the database and store it in user-secrets.");
+
+builder.Services.AddOptions<QdrantSettings>()
+    .Bind(builder.Configuration.GetSection(QdrantSettings.SectionName))
+    .ValidateDataAnnotations()   // enforces the [Required]/[Range] attributes on QdrantSettings
+    .ValidateOnStart();
+
+// Named HttpClient for Qdrant's REST API, configured once from QdrantSettings.
+builder.Services.AddHttpClient(QdrantHealthCheck.HttpClientName, (services, client) =>
+{
+    var settings = services.GetRequiredService<IOptions<QdrantSettings>>().Value;
+    client.BaseAddress = settings.HttpUri;
+    client.Timeout = TimeSpan.FromSeconds(3);
+    if (!string.IsNullOrEmpty(settings.ApiKey))
+        client.DefaultRequestHeaders.Add("api-key", settings.ApiKey);
+});
+
 // Health checks report whether the app AND its dependencies are usable.
-// Right now it only proves "the process is up". In later chunks we'll register
-// checks for PostgreSQL, Qdrant and Ollama, so one URL tells us if the AI
-// stack is ready. That's very handy when a local model isn't running.
-builder.Services.AddHealthChecks();
+// Tag "ready" = a dependency the app needs to do real work. Ollama joins in Phase 4,
+// so one URL tells us whether the whole AI stack is up.
+builder.Services.AddHealthChecks()
+    .Add(new HealthCheckRegistration(
+        name: "postgres",
+        factory: _ => new PostgresHealthCheck(connectionString),
+        failureStatus: HealthStatus.Unhealthy,
+        tags: ["ready"],
+        // The very first connection after startup is slower (.NET JIT + Npgsql warm-up);
+        // on this 4-core laptop it was measured at ~3 s, so 5 s avoids false "Unhealthy" results.
+        timeout: TimeSpan.FromSeconds(5)))
+    .AddCheck<QdrantHealthCheck>("qdrant", tags: ["ready"]);
 
 var app = builder.Build();
 
@@ -115,7 +150,16 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-// Plain-text "Healthy" / "Unhealthy" response; HTTP 200 when healthy, 503 otherwise.
-app.MapHealthChecks("/health");
+// LIVENESS: "is the process alive?" Runs no dependency checks (Predicate => false).
+// A container orchestrator would restart the app only if THIS fails.
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+
+// READINESS: "can the app do real work?" Checks PostgreSQL + Qdrant; JSON per dependency.
+// HTTP 200 when all are healthy, 503 if any is unhealthy.
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = HealthResponseWriter.WriteJson,
+});
 
 await app.RunAsync();

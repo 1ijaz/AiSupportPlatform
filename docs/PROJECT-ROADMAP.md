@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Chunk 1.3 complete, awaiting approval to start **Chunk 1.4**.
+**Current status:** Phase 1 complete (1.4 done). Working on **Chunk 2.1**.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -15,7 +15,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 1.1 `git init`, `.gitignore`, `.editorconfig`; .NET 10 solution + Web API project; `/health` endpoint; OpenAPI + Scalar UI
 - ✅ 1.2 React + TS app with Vite; React Router; API client layer; Vite dev proxy; page that calls `/health`
 - ✅ 1.3 Configuration & cross-cutting: appsettings layering, user-secrets, global exception handler (ProblemDetails), structured logging, CORS
-- ⬜ 1.4 Local infrastructure: create app DB/user in native PostgreSQL; `docker-compose.yml` with Qdrant (data on D:); verify both reachable
+- ✅ 1.4 Local infrastructure: create app DB/user in native PostgreSQL; `docker-compose.yml` with Qdrant (Docker named volume); `/health` checks both
 
 ## Phase 2: Database Design & Authentication
 - ⬜ 2.1 EF Core + Npgsql; `AppDbContext`; `Business` entity; first migration (learn migrations)

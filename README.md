@@ -44,6 +44,20 @@ AiSupportPlatform/
 
 ## Installation & Running
 
+### Local infrastructure (one-time setup)
+
+1. **PostgreSQL 18** (native Windows service, port **5435**). Create the app database, its login role,
+   and store the connection string in user-secrets. The script asks for your `postgres` admin password:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File infra\postgres\setup-database.ps1
+   ```
+   It's safe to re-run (it rotates the app password and updates the secret). The API refuses to start
+   without `ConnectionStrings:Default`.
+2. **Qdrant** (vector DB) via Docker Desktop:
+   ```powershell
+   docker compose up -d      # dashboard: http://localhost:6333/dashboard
+   ```
+
 ### Backend API
 
 ```powershell
@@ -54,7 +68,8 @@ dotnet run --project src/AiSupport.Api --launch-profile http
 
 | URL | What it is |
 |---|---|
-| http://localhost:5080/health | Health check (`Healthy`) |
+| http://localhost:5080/health | Readiness: JSON status of PostgreSQL + Qdrant (200 / 503) |
+| http://localhost:5080/health/live | Liveness: is the process up? (no dependency checks) |
 | http://localhost:5080/api/system/info | Sample JSON endpoint |
 | http://localhost:5080/scalar | Interactive API explorer (Development only) |
 | http://localhost:5080/openapi/v1.json | OpenAPI document |
@@ -89,4 +104,4 @@ npm run lint     # oxlint
 In development, Vite proxies `/api/*` and `/health` to the backend at `http://localhost:5080`,
 so the frontend uses relative URLs and needs no CORS setup.
 
-_Database and AI setup instructions will be added as their chunks are completed._
+_AI (Ollama) setup instructions will be added in Phase 4._

@@ -27,7 +27,7 @@ backend/
 ├── AiSupport.slnx
 ├── src/AiSupport.Api/
 │   ├── Program.cs                 # DI registration, middleware pipeline
-│   ├── Common/                    # ✅ Errors/GlobalExceptionHandler, ✅ Configuration/CorsSettings; tenant context (2.4)
+│   ├── Common/                    # ✅ Errors/, ✅ Configuration/ (Cors, Qdrant settings), ✅ Health/ (PG + Qdrant checks); tenant context (2.4)
 │   ├── Data/                      # AppDbContext, entity configurations, migrations
 │   ├── Domain/                    # entities: Business, Assistant, Document, Conversation, ...
 │   ├── Features/
@@ -79,7 +79,9 @@ frontend/src/
 | Text extraction | PdfPig (PDF), DocumentFormat.OpenXml (DOCX), plain read (TXT) | Free, pure .NET |
 | Qdrant client | `Qdrant.Client` directly (behind our own small interface) | More transparent for learning than a higher-level abstraction |
 | PostgreSQL | Use the **existing native PG 18** service, not Docker | Already installed and running |
-| Qdrant | Docker Compose, single container, data bind-mounted to D: | One small container; avoid filling C: |
+| Qdrant | Docker Compose, single pinned container (v1.20.2), data in a Docker **named volume** | Qdrant needs a POSIX file system; Windows bind mounts can corrupt it. Data is small and rebuildable from documents |
+| DB login | Dedicated non-superuser role `aisupport_app` owning database `aisupport` | Least privilege: leaked app credentials expose one DB, not the server |
+| Health | `/health/live` (process only) vs `/health` (readiness: PostgreSQL + Qdrant, JSON per check) | Tells you *which* dependency is down; Ollama joins in Phase 4 |
 | Secrets | `dotnet user-secrets` in dev, environment variables otherwise | Never commit secrets |
 
 ## 5. Security Principles (applied from Phase 2 onward)

@@ -2,7 +2,9 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-11-30 · **Last completed chunk:** 1.3 · **Next chunk:** 1.4 (awaiting approval)
+**Last updated:** 2026-11-30 · **Last completed chunk:** 1.4 (Phase 1 done) · **Next chunk:** 2.1
+
+> Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
 ## Project location
 `D:\Projects\AiSupportPlatform` (on D: because C: has only ~10 GB free). Git repo initialised on branch `main`.
@@ -15,8 +17,9 @@ _Read this first when starting a fresh Claude Code session._
 - Commit only when the user asks.
 
 ## Current implementation status
-Backend skeleton and React frontend run and talk to each other. No database, auth, or AI yet.
-Git: 1.1 committed (`b12e3e3`), 1.2 committed (`8a348e3`); Chunk 1.3 uncommitted until the user approves a commit.
+Backend and React frontend run and talk to each other. PostgreSQL (`aisupport` DB) and Qdrant are reachable and
+reported by `/health`. No EF Core, auth, or AI yet.
+Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 committed after it.
 
 | Path | Purpose |
 |---|---|
@@ -24,7 +27,11 @@ Git: 1.1 committed (`b12e3e3`), 1.2 committed (`8a348e3`); Chunk 1.3 uncommitted
 | `backend/src/AiSupport.Api/Program.cs` | DI + pipeline. Order: HttpLogging → ExceptionHandler → StatusCodePages → (dev) OpenAPI/Scalar → HttpsRedirection → CORS → Authorization → controllers/health |
 | `backend/src/AiSupport.Api/Common/Errors/GlobalExceptionHandler.cs` | Unhandled exceptions → ProblemDetails 500 (message only in Dev); client cancel → 499 |
 | `backend/src/AiSupport.Api/Common/Configuration/CorsSettings.cs` | Options-pattern example; origins validated on start; CORS policy "Frontend" built from it |
-| `backend/src/AiSupport.Api/appsettings*.json` | Log levels; `Cors:AllowedOrigins` (Dev: `http://localhost:5173`) |
+| `backend/src/AiSupport.Api/appsettings*.json` | Log levels; `Cors:AllowedOrigins` (Dev: `http://localhost:5173`); `Qdrant` host/ports |
+| `backend/src/AiSupport.Api/Common/Configuration/QdrantSettings.cs` | Qdrant host, REST 6333, gRPC 6334, optional ApiKey (validated on start) |
+| `backend/src/AiSupport.Api/Common/Health/*` | `PostgresHealthCheck` (SELECT 1, 5 s timeout), `QdrantHealthCheck` (GET /readyz via named HttpClient), `HealthResponseWriter` (JSON) |
+| `infra/postgres/create-database.sql`, `setup-database.ps1` | Role `aisupport_app` + DB `aisupport`; random password → user-secrets `ConnectionStrings:Default` |
+| `docker-compose.yml` | Qdrant `v1.20.2` only, named volume `qdrant_data` |
 | `backend/src/AiSupport.Api/Features/Diagnostics/SystemController.cs` | `GET /api/system/info`; `GET /api/system/throw` (Dev-only test of error handling) |
 | `backend/src/AiSupport.Api/AiSupport.Api.http` | Ready-made HTTP requests |
 | `backend/src/AiSupport.Api/Properties/launchSettings.json` | Ports: http **5080**, https **7080** |
@@ -45,26 +52,27 @@ Frontend `npm run build` and `npm run lint` clean; via proxy `/api/system/info` 
 1.3 verified: `/api/system/throw` → 500 ProblemDetails (+traceId) and logged as 500; unknown URL → 404 ProblemDetails;
 CORS preflight allowed for 5173, allowed for a user-secrets-added origin, refused for other origins;
 invalid origin via env var → startup fails with `OptionsValidationException`.
-User-secrets initialised (UserSecretsId in csproj); currently **no secrets stored**.
+User-secrets: `ConnectionStrings:Default` (set by the setup script). Never print its value.
+1.4 verified: `/health` → 200 with postgres + qdrant Healthy; `/health/live` → 200; missing connection string → startup
+fails with a message; wrong DB password → `/health` 503 (28P01).
 
 ## Environment facts (verified 2026-11-30)
 - .NET SDK 10.0.401 (+ 9.0.305); target **net10.0**. `dotnet-ef` 10.0.9 installed globally.
 - Node v24.13.1, npm 11.10.0 (we use npm).
-- PostgreSQL **18** running as Windows service `postgresql-x64-18`. `psql` is not on PATH: use `"C:\Program Files\PostgreSQL\18\bin\psql.exe"`.
+- PostgreSQL **18** running as Windows service `postgresql-x64-18` on port **5435** (PG16/17 also installed).
+  `psql` is not on PATH: use `"C:\Program Files\PostgreSQL\18\bin\psql.exe"`. `postgres` password was reset on
+  2026-11-30 (user knows it); `pg_hba.conf` is all `scram-sha-256` (backups `.orig`, `.bak` next to it).
 - Docker 27.5.1 + Compose v2.32 (WSL2). Used for Qdrant only.
 - Ollama: **not installed**.
 - Hardware: i7-10510U 4C/8T, 32 GB RAM, Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 1.4 (local infrastructure)
-1. PostgreSQL 18 (native service): create role `aisupport_app` + database `aisupport` via
-   `"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres` (user enters the postgres password themselves).
-2. Store the connection string in user-secrets (`ConnectionStrings:Default`), never in appsettings.
-3. `docker-compose.yml` at repo root with **Qdrant only** (pin an image version), ports 6333 (REST/dashboard) and
-   6334 (gRPC), data bind-mounted to `D:\Projects\AiSupportPlatform\.data\qdrant` (add `.data/` to .gitignore).
-   Docker Desktop's `com.docker.service` was Stopped at Phase 0; start Docker Desktop first.
-4. Verify: psql connects with the app role; Qdrant dashboard at http://localhost:6333/dashboard.
-5. Optional: add health checks for PostgreSQL and Qdrant to `/health` (packages AspNetCore.HealthChecks.NpgSql / Qdrant, check versions).
-   Explain: why two databases, what Qdrant is at a high level. Update docs.
+## Exact next task: Chunk 2.1 (EF Core + first migration)
+1. Add `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 (requires Npgsql 10.0.4, already referenced) and
+   `Microsoft.EntityFrameworkCore.Design` (match the EF Core 10 version it pulls in).
+2. `Data/AppDbContext.cs`; `Domain/Business.cs` (Id Guid, Name, CreatedAtUtc); `IEntityTypeConfiguration` for it.
+3. Register with `AddDbContext` using `ConnectionStrings:Default`; snake_case naming optional (decide + explain).
+4. `dotnet ef migrations add InitialCreate`, inspect the generated code and SQL script, `dotnet ef database update`.
+5. Verify the table in psql; explain migrations, `__EFMigrationsHistory`, DbContext lifetime. Update docs.
 
 ## Known issues / watch-outs
 - `/health` is mapped with `MapHealthChecks`, so it doesn't appear in the OpenAPI doc (expected).

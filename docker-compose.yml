@@ -1,0 +1,24 @@
+# Local infrastructure that isn't installed natively.
+# PostgreSQL is NOT here: we use the native PostgreSQL 18 Windows service (port 5435).
+#
+#   docker compose up -d        # start Qdrant in the background
+#   docker compose ps           # check status
+#   docker compose down         # stop (data is kept in the named volume)
+#   docker compose down -v      # stop AND delete all vectors (they can be rebuilt from documents)
+
+services:
+  qdrant:
+    # Pinned version: "latest" can change under us and break the .NET client unexpectedly.
+    image: qdrant/qdrant:v1.20.2
+    container_name: aisupport-qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"   # REST API + web dashboard (http://localhost:6333/dashboard)
+      - "6334:6334"   # gRPC API, used by the Qdrant.Client .NET package (faster than REST)
+    volumes:
+      # Named volume (lives inside Docker's Linux VM) rather than a Windows folder bind mount:
+      # Qdrant needs a POSIX file system, and Windows bind mounts can corrupt its storage.
+      - qdrant_data:/qdrant/storage
+
+volumes:
+  qdrant_data:

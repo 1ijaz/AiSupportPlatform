@@ -108,6 +108,24 @@ The LLM is a **smart new support employee who knows nothing about your company**
   Origins must be exact (`http://localhost:5173`, no trailing slash), which is why we validate them.
 - **Don't log bodies/headers:** they'll contain JWTs, customer messages and document text.
 
+### Chunk 1.4: Local infrastructure (PostgreSQL + Qdrant)
+- **Why two databases?** PostgreSQL stores *facts* (businesses, users, assistants, conversations), queried by
+  exact values. Qdrant stores *meaning*: each document chunk as a vector (a list of numbers from an embedding
+  model), queried by "which chunks are closest to this question?". That's the "retrieval" in RAG (Phase 6–7).
+- **Least privilege:** the app logs in as `aisupport_app`, which owns only the `aisupport` database, never as `postgres`.
+- **Secrets flow:** `setup-database.ps1` generates a random password, passes it to psql as a variable, and
+  writes the connection string straight to user-secrets. It's never printed or committed.
+- **Fail fast:** a missing connection string stops startup with a message pointing to the setup script.
+- **Liveness vs readiness in code:** `/health/live` runs no checks (`Predicate = _ => false`); `/health` runs the
+  checks tagged `ready` and returns JSON per dependency. Health checks return `Unhealthy` instead of throwing.
+- **`IHttpClientFactory`:** pooled, pre-configured named clients; `new HttpClient()` per call can exhaust sockets.
+- **Docker volumes:** Qdrant uses a named volume because it needs a Linux file system; Windows bind mounts can corrupt it.
+  Pin image versions (`v1.20.2`, not `latest`) so the client library and server don't drift apart.
+- **Version alignment:** Npgsql 10.0.4 matches .NET 10 / EF Core 10 (Npgsql 11 targets .NET 11).
+- **Lesson from setup:** `pg_hba.conf` decides *how* each client must authenticate (`scram-sha-256` = password,
+  `trust` = none). One malformed line makes PostgreSQL reject **every** connection. Always back it up before editing,
+  and never leave `trust` enabled.
+
 ---
 
 ## Part E: Interview Notes
@@ -115,11 +133,16 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - *"What's the difference between middleware and a service?"* A service is an object DI creates and injects;
   middleware is a step in the request pipeline. Middleware can *use* services.
 - *"Liveness vs readiness?"* Liveness = the process is alive. Readiness = its dependencies (DB, AI model) are
-  available, so it can actually serve traffic. Our `/health` will grow into a readiness check.
+  available, so it can actually serve traffic. We have both: `/health/live` and `/health` (readiness).
 - *"Why not return EF entities from controllers?"* Over-posting/over-exposure risk, tight coupling of API contract
   to DB schema, and circular-reference serialization issues. Use DTOs.
 - *"What is CORS and who enforces it?"* The **browser** enforces it; the server only declares which origins
   are allowed. A dev proxy sidesteps it by making requests same-origin.
+- *"Relational DB vs vector DB?"* Relational: exact matches, joins, transactions. Vector: similarity search over
+  embeddings (approximate nearest neighbour). RAG apps usually need both.
+- *"Why shouldn't the app connect as a superuser?"* Least privilege: a leaked connection string or SQL injection
+  should only reach the app's own database.
+- *"Why IHttpClientFactory?"* Connection pooling and DNS refresh without socket exhaustion, plus central configuration.
 - *"Why cancel fetches on unmount?"* Avoid wasted work, race conditions (an old slow response overwriting
   a newer one), and state updates on unmounted components.
 - *"IOptions vs IOptionsSnapshot vs IOptionsMonitor?"* `IOptions<T>`: singleton, read once. `IOptionsSnapshot<T>`:
