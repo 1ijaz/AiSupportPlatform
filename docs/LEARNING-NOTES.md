@@ -245,6 +245,28 @@ The LLM is a **smart new support employee who knows nothing about your company**
   calls `refreshUser()` (re-reads `/api/auth/me`) instead of patching state by hand.
 - **204 No Content** has no body: `httpClient` must not call `response.json()` for it (needed for DELETE in 3.2/3.3).
 
+### Chunk 3.2: Assistant entity, CRUD API & the tenant write guard
+- **What an assistant is, in AI terms:** `SystemInstructions` becomes the **system prompt** (role, tone, scope) sent with every
+  chat request from Phase 4; `WelcomeMessage` is the first chat bubble; `IsActive` gates the public chat (Phase 7);
+  `PublicKey` (128 random bits, Base64Url) lets anonymous customers reach it without exposing the internal id.
+- **System prompts are confidential.** The admin DTO includes them; the public DTO (Phase 7) won't. Leaking a system prompt
+  reveals business rules and makes prompt-injection easier.
+- **Length limits are an AI concern too:** instructions are resent with every message and consume the model's context window,
+  so `SystemInstructions` is capped at 4,000 characters (~1,000 tokens).
+- **Write guard (completes 2.4):** `SaveChanges` overrides run `ApplyTenantRules()`: inserts get `BusinessId` stamped from the
+  token; updates/deletes of another tenant's row, moving a row to another tenant, or writing with no tenant all throw
+  `TenantViolationException` (a bug → 500, nothing written). Tested directly on the DbContext, including a row loaded with
+  `IgnoreQueryFilters`. Disabling the guard made those tests fail (mutation check).
+- **`ExecuteDeleteAsync`** issues one `DELETE ... WHERE` without loading the entity; the query filter still applies, but it
+  bypasses `SaveChanges` (and so the guard). Use it only where the filtered `WHERE` is enough.
+- **404, not 403, for other tenants' ids:** 403 would confirm the id exists.
+- **REST conventions used:** `POST` → 201 + `Location` header; `PUT` = full replacement; `DELETE` → 204; route constraint
+  `{id:guid}` makes non-GUIDs 404 before reaching the action.
+- **Projection reuse:** one `Expression<Func<Assistant, AssistantResponse>>` is translated to SQL in queries and compiled
+  once (cached) for entities already in memory.
+- **EF and constructors:** EF can bind constructor parameters to properties by name; when a constructor doesn't cover them,
+  give EF a private parameterless one.
+
 ---
 
 ## Part E: Interview Notes

@@ -27,6 +27,54 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
     public const string TenantFilter = "Tenant";
 
     public DbSet<Business> Businesses => Set<Business>();
+    public DbSet<Assistant> Assistants => Set<Assistant>();
+
+    // Query filters protect READS. These overrides protect WRITES: every SaveChanges (sync and async;
+    // the other overloads call these) first checks tenant-owned entries.
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ApplyTenantRules();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ApplyTenantRules();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    // For every tenant-owned row being written:
+    //   • INSERT: BusinessId is stamped from the current tenant (callers never set it), or must already match it.
+    //   • UPDATE/DELETE: the row must belong to the current tenant, and BusinessId can't be changed.
+    //   • No tenant at all: refuse (fail closed). A background job must establish a tenant first.
+    private void ApplyTenantRules()
+    {
+        foreach (var entry in ChangeTracker.Entries<ITenantOwned>())
+        {
+            if (entry.State is EntityState.Unchanged or EntityState.Detached)
+                continue;
+
+            var entityName = entry.Metadata.ClrType.Name;
+            var tenant = CurrentBusinessId
+                ?? throw new TenantViolationException($"Cannot save {entityName}: no current tenant.");
+            // By name: BusinessId has a private setter on the entities, but EF can still read and write it.
+            var businessId = entry.Property<Guid>(nameof(ITenantOwned.BusinessId));
+
+            if (entry.State == EntityState.Added)
+            {
+                if (businessId.CurrentValue == Guid.Empty)
+                    businessId.CurrentValue = tenant;
+                else if (businessId.CurrentValue != tenant)
+                    throw new TenantViolationException($"Cannot insert {entityName} for another business.");
+            }
+            else if (businessId.OriginalValue != tenant || businessId.CurrentValue != tenant)
+            {
+                // Modified or Deleted. Normally impossible (the query filter hides other tenants' rows), but an
+                // IgnoreQueryFilters() load, Attach() or a moved BusinessId would get here: refuse.
+                throw new TenantViolationException($"Cannot modify {entityName} of another business.");
+            }
+        }
+    }
 
     // Read by the query filters. Because the filter expressions reference THIS PROPERTY on the
     // context instance (not a captured value), EF evaluates it per query, so each request's

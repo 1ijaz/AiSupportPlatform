@@ -3,12 +3,10 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
 using AiSupport.Api.Features.Auth;
 using AiSupport.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace AiSupport.Tests.Tenancy;
 
@@ -61,8 +59,8 @@ public sealed class TenantIsolationTests(ApiFactory api)
         var b = await api.RegisterAsync("Filter B");
         var both = new[] { a.User.BusinessId, b.User.BusinessId };
 
-        await using var dbAsA = CreateDbContext(tenant: a.User.BusinessId);
-        var visible = await dbAsA.Businesses.Where(x => both.Contains(x.Id)).Select(x => x.Id).ToListAsync(_ct);
+        await using var scopedA = api.CreateDbContext(tenant: a.User.BusinessId);
+        var visible = await scopedA.Db.Businesses.Where(x => both.Contains(x.Id)).Select(x => x.Id).ToListAsync(_ct);
 
         Assert.Equal([a.User.BusinessId], visible);
     }
@@ -72,10 +70,10 @@ public sealed class TenantIsolationTests(ApiFactory api)
     {
         await api.RegisterAsync("Hidden");
 
-        await using var anonymous = CreateDbContext(tenant: null);
+        await using var anonymous = api.CreateDbContext(tenant: null);
 
         // Fail closed: "no tenant" means "no rows", never "all rows".
-        Assert.Empty(await anonymous.Businesses.ToListAsync(_ct));
+        Assert.Empty(await anonymous.Db.Businesses.ToListAsync(_ct));
     }
 
     [Fact]
@@ -85,8 +83,8 @@ public sealed class TenantIsolationTests(ApiFactory api)
         var b = await api.RegisterAsync("Bypass B");
         var both = new[] { a.User.BusinessId, b.User.BusinessId };
 
-        await using var dbAsA = CreateDbContext(tenant: a.User.BusinessId);
-        var count = await dbAsA.Businesses
+        await using var scopedA = api.CreateDbContext(tenant: a.User.BusinessId);
+        var count = await scopedA.Db.Businesses
             .IgnoreQueryFilters([AppDbContext.TenantFilter])
             .CountAsync(x => both.Contains(x.Id), _ct);
 
@@ -94,32 +92,6 @@ public sealed class TenantIsolationTests(ApiFactory api)
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────
-
-    private sealed class FixedTenant(Guid? businessId) : ITenantContext
-    {
-        public Guid? BusinessId => businessId;
-    }
-
-    // A context exactly like the app's (same options: provider, naming, connection) but with a chosen tenant.
-    // DbContextOptions are SCOPED services, so the scope must live as long as the context
-    // (found by testing: disposing the scope first → ObjectDisposedException).
-    private TenantDb CreateDbContext(Guid? tenant)
-    {
-        var scope = api.Services.CreateAsyncScope();
-        var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
-        return new TenantDb(scope, new AppDbContext(options, new FixedTenant(tenant)));
-    }
-
-    private sealed class TenantDb(AsyncServiceScope scope, AppDbContext db) : IAsyncDisposable
-    {
-        public DbSet<AiSupport.Api.Domain.Business> Businesses => db.Businesses;
-
-        public async ValueTask DisposeAsync()
-        {
-            await db.DisposeAsync();
-            await scope.DisposeAsync();
-        }
-    }
 
     private static string ReplaceClaim(string jwt, string claim, string value)
     {

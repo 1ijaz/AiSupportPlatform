@@ -5,6 +5,7 @@ using AiSupport.Api.Common.OpenApi;
 using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
+using AiSupport.Api.Features.Assistants;
 using AiSupport.Api.Features.Auth;
 using AiSupport.Api.Features.Businesses;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -170,6 +171,7 @@ builder.Services.AddSingleton(TimeProvider.System);   // injectable clock → te
 builder.Services.AddSingleton<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBusinessService, BusinessService>();
+builder.Services.AddScoped<IAssistantService, AssistantService>();
 
 // AUTHENTICATION = "who are you?" The JwtBearer handler reads "Authorization: Bearer <token>",
 // checks the signature, issuer, audience and expiry, and turns the claims into HttpContext.User.

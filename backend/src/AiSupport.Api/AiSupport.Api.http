@@ -37,3 +37,29 @@ Content-Type: application/json
 ### Who am I? Uses the token from the login request above.
 GET {{AiSupport.Api_HostAddress}}/api/auth/me
 Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Business profile (your own business, from the token)
+GET {{AiSupport.Api_HostAddress}}/api/business
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Create an assistant
+# @name createAssistant
+POST {{AiSupport.Api_HostAddress}}/api/assistants
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "name": "Returns Helper",
+  "description": "Handles return and exchange questions",
+  "welcomeMessage": "Hi! How can I help with your return today?",
+  "systemInstructions": "You help customers of Acme Shoes with returns and exchanges. Be brief and friendly.",
+  "isActive": false
+}
+
+### List assistants
+GET {{AiSupport.Api_HostAddress}}/api/assistants
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Get one assistant
+GET {{AiSupport.Api_HostAddress}}/api/assistants/{{createAssistant.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.accessToken}}

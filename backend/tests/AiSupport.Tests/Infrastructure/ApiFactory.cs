@@ -69,6 +69,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<AuthResponse>())!;
     }
 
+    public TenantScopedDb CreateDbContext(Guid? tenant) => new(Services, tenant);
+
     public HttpClient CreateClient(string accessToken)
     {
         var client = CreateClient();
