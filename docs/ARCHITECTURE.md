@@ -27,12 +27,12 @@ backend/
 ├── AiSupport.slnx
 ├── src/AiSupport.Api/
 │   ├── Program.cs                 # DI registration, middleware pipeline
-│   ├── Common/                    # ✅ Errors/, ✅ Configuration/ (Cors, Qdrant settings), ✅ Health/ (PG + Qdrant checks); tenant context (2.4)
+│   ├── Common/                    # ✅ Errors/, Configuration/ (Cors, Qdrant, Jwt), Health/, Auth/ (claim names), Tenancy/, OpenApi/
 │   ├── Data/                      # ✅ AppDbContext, ✅ Configurations/ (IEntityTypeConfiguration), ✅ Migrations/
 │   ├── Domain/                    # entities: ✅ Business; Assistant, Document, Conversation, ...
 │   ├── Features/
 │   │   ├── Diagnostics/           # system info (✅ 1.1); not "System", which would shadow .NET's System namespace
-│   │   ├── Auth/                  # register/login, JWT issuing
+│   │   ├── Auth/                  # ✅ register/login/me, JWT issuing (AuthService, JwtTokenService)
 │   │   ├── Businesses/
 │   │   ├── Assistants/
 │   │   ├── KnowledgeBase/         # upload, extraction, chunking, ingestion job
@@ -46,7 +46,7 @@ backend/
 │       ├── Retrieval/             # RAG: embed query → search Qdrant → build context
 │       ├── VectorStore/           # Qdrant wrapper
 │       └── Prompts/               # system prompt templates
-└── tests/AiSupport.Tests/         # xUnit unit + integration tests
+└── tests/AiSupport.Tests/         # ✅ xUnit v3: unit + integration (WebApplicationFactory + Testcontainers postgres:18)
 ```
 
 Each feature folder holds its controller, DTOs, and service (`IXxxService` + implementation).
@@ -57,10 +57,10 @@ Repositories are **not** wrapped around EF Core (DbContext already is a unit of 
 ```
 frontend/src/
 ├── api/          # ✅ httpClient.ts (the ONLY fetch caller) + one typed module per backend area (systemApi.ts, ...)
-├── auth/         # AuthContext, ProtectedRoute (2.5)
+├── auth/         # ✅ AuthProvider, authContext (useAuth), RouteGuards (Protected/GuestOnly), tokenStorage
 ├── components/   # ✅ Layout, StatusMessage (Spinner, ErrorMessage)
 ├── features/     # assistants/, knowledge-base/, chat/, conversations/, dashboard/ (as built)
-├── pages/        # ✅ HomePage, NotFoundPage
+├── pages/        # ✅ HomePage (protected), LoginPage, RegisterPage, NotFoundPage
 ├── routes.tsx    # ✅ createBrowserRouter route table
 └── main.tsx      # ✅ RouterProvider (from 'react-router/dom')
 ```
@@ -82,6 +82,10 @@ frontend/src/
 | Qdrant | Docker Compose, single pinned container (v1.20.2), data in a Docker **named volume** | Qdrant needs a POSIX file system; Windows bind mounts can corrupt it. Data is small and rebuildable from documents |
 | DB login | Dedicated non-superuser role `aisupport_app` owning database `aisupport` | Least privilege: leaked app credentials expose one DB, not the server |
 | DB naming & keys | snake_case tables/columns (`EFCore.NamingConventions`); Guid **v7** primary keys generated in the app; `DateTimeOffset` UTC → `timestamptz` | PostgreSQL convention (no quoting); time-ordered, unguessable IDs |
+| Auth | Identity (`AddIdentityCore`) + HS256 JWT (60 min, no refresh tokens yet); fallback policy = authenticated; per-IP rate limit on `/api/auth/*`; lockout 5 → 15 min | Stateless API for a SPA; secure by default |
+| Tenant filters | EF Core 10 **named** query filter `"Tenant"` on `Business` + every `ITenantOwned`; null tenant → no rows | Isolation can't be forgotten per query; bypass is explicit and greppable |
+| SPA token storage | localStorage + expiry timer + central 401 → logout | Survives refresh; XSS trade-off documented (httpOnly cookie = production upgrade) |
+| Tests | Real PostgreSQL via Testcontainers, not an in-memory provider | Filters, indexes and SQL behave as in production |
 | Health | `/health/live` (process only) vs `/health` (readiness: PostgreSQL + Qdrant, JSON per check) | Tells you *which* dependency is down; Ollama joins in Phase 4 |
 | Secrets | `dotnet user-secrets` in dev, environment variables otherwise | Never commit secrets |
 

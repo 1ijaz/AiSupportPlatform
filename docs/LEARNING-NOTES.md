@@ -213,6 +213,28 @@ The LLM is a **smart new support employee who knows nothing about your company**
   `"test": { "runner": "Microsoft.Testing.Platform" }`. .NET 10 makes `Program` visible to tests (no `partial class` needed).
   `UseSetting` (not `ConfigureAppConfiguration`) for values Program.cs reads during startup.
 
+### Chunk 2.5: Frontend auth
+- **Flow:** register/login → `AuthResponse` (token + expiry + user) → `AuthProvider` stores it → `httpClient` adds
+  `Authorization: Bearer <token>` to every request. On startup a stored token is checked with `GET /api/auth/me`.
+- **Token storage trade-off:** memory (lost on refresh) vs **localStorage** (our choice: survives refresh, but readable by
+  any script, so XSS = token theft) vs **httpOnly cookie** (JS can't read it; needs CSRF protection). Mitigations: React
+  escapes output, no `dangerouslySetInnerHTML` with untrusted content, 60-minute expiry. Cookies are the production upgrade.
+- **Central 401 handling:** if a request that *carried* a token gets 401, `httpClient` calls `onUnauthorized` → logout →
+  route guard sends you to `/login`. A 401 *without* a token (wrong password) is just a form error.
+- **Dependency inversion in the client:** `httpClient` doesn't import auth code; `AuthProvider` registers callbacks
+  (`configureAuth`). This avoids a circular import.
+- **Auth state as a union** (`checking | anonymous | authenticated`): `checking` prevents a flash of the login page
+  while a stored token is being validated.
+- **Route guards are UX, not security.** Anyone can edit JS in their browser; the API's fallback policy is the real gate.
+- **Layout routes** (`<ProtectedRoute />`, `<GuestOnlyRoute />`) have no path and render `<Outlet />`, so one guard
+  covers many pages. After login the user returns to the page they first asked for (`state.from`).
+- **Server validation → form fields:** `ValidationProblemDetails.errors` (`"Email": [...]`) is mapped to camelCase field
+  names and shown under each input. Client-side hints mirror the server rules, but the server stays the source of truth.
+- **Effects:** an effect should *synchronize with something external* (here, a timer). The linter flagged a `setState`
+  directly inside an effect; the fix schedules the timer and logs out from its callback.
+- **Tested in a real browser** (Playwright driving installed Chrome): 11 scenarios incl. reload persistence, sign-out,
+  rejected token, redirects. It also caught an older bug: on the `*` route `useRouteError()` returns `null`, not `undefined`.
+
 ---
 
 ## Part E: Interview Notes

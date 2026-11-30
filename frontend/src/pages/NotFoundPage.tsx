@@ -4,7 +4,8 @@ import { Link, isRouteErrorResponse, useRouteError } from 'react-router'
 // so unknown URLs and unexpected render errors get a friendly page instead of a blank screen.
 export function NotFoundPage() {
   const error = useRouteError()
-  const isUnexpected = error !== undefined && !(isRouteErrorResponse(error) && error.status === 404)
+  // On the "*" route there is no error: useRouteError() gives null (not undefined), so check for both.
+  const isUnexpected = error != null && !(isRouteErrorResponse(error) && error.status === 404)
 
   return (
     <section className="app-main">

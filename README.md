@@ -25,10 +25,13 @@ answers **from that business's documents** (RAG), running fully locally with no 
 
 ```
 AiSupportPlatform/
-├── backend/          # ASP.NET Core solution (created in Phase 1)
-├── frontend/         # React + Vite app (created in Phase 1)
-├── docker-compose.yml# Qdrant only (Phase 1/6)
-└── docs/             # Roadmap, architecture, learning notes, handoff
+├── backend/
+│   ├── src/AiSupport.Api/     # ASP.NET Core Web API
+│   └── tests/AiSupport.Tests/ # xUnit v3 unit + integration tests
+├── frontend/                  # React + Vite app
+├── infra/postgres/            # one-time database setup script
+├── docker-compose.yml         # Qdrant only
+└── docs/                      # Roadmap, architecture, learning notes, handoff
 ```
 
 ## Prerequisites
@@ -64,6 +67,13 @@ AiSupportPlatform/
    ```
    Add a migration after changing entities: `dotnet ef migrations add <Name> --output-dir Data/Migrations`.
    Preview its SQL: `dotnet ef migrations script`.
+4. **JWT signing key** (random 64 bytes in user-secrets; the API refuses to start without one):
+   ```powershell
+   cd backend\src\AiSupport.Api
+   $b = New-Object byte[] 64; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+   dotnet user-secrets set "Jwt:SigningKey" ([Convert]::ToBase64String($b))
+   ```
+   Changing the key signs everyone out (old tokens no longer verify).
 
 ### Backend API
 
@@ -93,9 +103,24 @@ dotnet user-secrets set "Some:Key" "value"
 dotnet user-secrets list
 ```
 
+**Authentication:** every endpoint requires `Authorization: Bearer <token>` unless marked public
+(health, system info, register, login). Get a token from `POST /api/auth/register` or `POST /api/auth/login`;
+`GET /api/auth/me` returns the current user and business. In Scalar, paste the token into the Bearer auth box.
+Auth endpoints are rate limited (10 requests/minute per IP); 5 wrong passwords lock an account for 15 minutes.
+
 **Errors** are always returned as ProblemDetails JSON (`title`, `detail`, `status`, `traceId`).
 `GET /api/system/throw` (Development only) demonstrates this.
 You can also send requests from `backend/src/AiSupport.Api/AiSupport.Api.http` in VS / VS Code (REST Client).
+
+### Backend tests
+
+Needs **Docker Desktop running**: integration tests start a throwaway `postgres:18` container (Testcontainers),
+so they never touch your dev database.
+
+```powershell
+cd D:\Projects\AiSupportPlatform\backend
+dotnet test
+```
 
 ### Frontend (React + Vite)
 
@@ -110,5 +135,9 @@ npm run lint     # oxlint
 
 In development, Vite proxies `/api/*` and `/health` to the backend at `http://localhost:5080`,
 so the frontend uses relative URLs and needs no CORS setup.
+
+Open http://localhost:5173: you're sent to **Sign in**; use **Register** to create a business account.
+The token is kept in localStorage (see LEARNING-NOTES, Chunk 2.5, for the trade-off) and you're signed out
+automatically when it expires or the API rejects it.
 
 _AI (Ollama) setup instructions will be added in Phase 4._

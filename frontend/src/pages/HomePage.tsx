@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../api/httpClient'
 import { systemApi, type SystemInfo } from '../api/systemApi'
+import { useAuth } from '../auth/authContext'
 import { ErrorMessage, Spinner } from '../components/StatusMessage'
 
 // Represents the three states every API-backed view has. A single union type
@@ -11,6 +12,7 @@ type LoadState =
   | { status: 'success'; data: SystemInfo }
 
 export function HomePage() {
+  const { state: auth } = useAuth()
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   // Bumping this number re-runs the effect, which is how "Retry" works.
   const [reloadKey, setReloadKey] = useState(0)
@@ -40,7 +42,8 @@ export function HomePage() {
 
   return (
     <section>
-      <h1>Welcome</h1>
+      {/* Rendered only under ProtectedRoute, so the user is always known here. */}
+      <h1>Welcome{auth.status === 'authenticated' ? `, ${auth.user.businessName}` : ''}</h1>
       <p className="muted">
         Frontend ↔ backend connectivity check. This card is loaded from <code>GET /api/system/info</code>.
       </p>

@@ -1,18 +1,32 @@
 import { createBrowserRouter } from 'react-router'
+import { GuestOnlyRoute, ProtectedRoute } from './auth/RouteGuards'
 import { Layout } from './components/Layout'
 import { HomePage } from './pages/HomePage'
+import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { RegisterPage } from './pages/RegisterPage'
 
 // All routes in one place. Pages are nested under <Layout> so they share the header.
-// Upcoming: /login, /register (2.5), /assistants (3.3), /knowledge-base (5.4),
-// and a separate, layout-less public route for the customer chat widget (7.4).
+// Guard routes have no path of their own: they only decide whether their children may render.
+// Upcoming: /assistants (3.3), /knowledge-base (5.4), and a separate, layout-less public route
+// for the customer chat widget (7.4).
 export const router = createBrowserRouter([
   {
     path: '/',
     element: <Layout />,
     errorElement: <NotFoundPage />,
     children: [
-      { index: true, element: <HomePage /> },
+      {
+        element: <GuestOnlyRoute />,
+        children: [
+          { path: 'login', element: <LoginPage /> },
+          { path: 'register', element: <RegisterPage /> },
+        ],
+      },
+      {
+        element: <ProtectedRoute />,
+        children: [{ index: true, element: <HomePage /> }],
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

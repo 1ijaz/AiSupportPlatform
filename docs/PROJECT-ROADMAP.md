@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Chunk 2.1 complete, awaiting approval to start **Chunk 2.2**.
+**Current status:** Phase 2 complete (2.1–2.5), awaiting approval to start **Chunk 3.1**.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -22,7 +22,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 2.2 ASP.NET Core Identity with `AppUser` (linked to `BusinessId`); Identity migration
 - ✅ 2.3 Register (creates user + business) and Login endpoints; JWT issuing & validation
 - ✅ 2.4 Multi-tenancy: `ITenantContext` from JWT claims; EF global query filters; isolation test
-- ⬜ 2.5 Frontend auth: login/register pages, `AuthContext`, token handling, protected routes
+- ✅ 2.5 Frontend auth: login/register pages, `AuthContext`, token handling, protected routes
 
 ## Phase 3: Business & Assistant Management
 - ⬜ 3.1 Business profile API (get/update) + profile page
