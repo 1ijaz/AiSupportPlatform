@@ -235,6 +235,16 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **Tested in a real browser** (Playwright driving installed Chrome): 11 scenarios incl. reload persistence, sign-out,
   rejected token, redirects. It also caught an older bug: on the `*` route `useRouteError()` returns `null`, not `undefined`.
 
+### Chunk 3.1: Business profile
+- **No ids in tenant-scoped URLs where there's only one:** `GET/PUT /api/business` (singular). The business comes from
+  the token via the query filter, so `db.Businesses.SingleOrDefaultAsync()` *is* "my business". Nothing to tamper with.
+- **Read vs write patterns in EF:** reads project straight into a DTO (`Select`, no tracking, only needed columns);
+  writes load the tracked entity, call a domain method (`Rename`), then `SaveChangesAsync`. EF's change tracker sends
+  an `UPDATE` with only the changed column.
+- **Keeping derived UI state fresh:** the header shows the business name from the auth state, so after a rename the page
+  calls `refreshUser()` (re-reads `/api/auth/me`) instead of patching state by hand.
+- **204 No Content** has no body: `httpClient` must not call `response.json()` for it (needed for DELETE in 3.2/3.3).
+
 ---
 
 ## Part E: Interview Notes

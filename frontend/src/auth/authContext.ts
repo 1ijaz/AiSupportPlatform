@@ -15,6 +15,8 @@ export interface AuthContextValue {
   login: (request: LoginRequest) => Promise<void>
   register: (request: RegisterRequest) => Promise<void>
   logout: () => void
+  // Re-reads the user from GET /api/auth/me, e.g. after renaming the business, so the header updates.
+  refreshUser: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

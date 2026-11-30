@@ -88,6 +88,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(message, response.status, fieldErrors)
   }
 
+  // 204 No Content (e.g. after DELETE) has no body to parse.
+  if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
 
@@ -102,4 +104,7 @@ export const httpClient = {
   get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { method: 'GET', signal }),
   post: <T>(path: string, body: unknown, signal?: AbortSignal) =>
     request<T>(path, { method: 'POST', body: JSON.stringify(body), signal }),
+  put: <T>(path: string, body: unknown, signal?: AbortSignal) =>
+    request<T>(path, { method: 'PUT', body: JSON.stringify(body), signal }),
+  delete: (path: string, signal?: AbortSignal) => request<void>(path, { method: 'DELETE', signal }),
 }

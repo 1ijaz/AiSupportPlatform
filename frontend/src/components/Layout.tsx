@@ -16,6 +16,7 @@ export function Layout() {
             <NavLink to="/" end>
               Home
             </NavLink>
+            <NavLink to="/business">Business</NavLink>
           </nav>
         )}
         <div className="header-user">

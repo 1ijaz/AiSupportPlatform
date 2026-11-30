@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 import { GuestOnlyRoute, ProtectedRoute } from './auth/RouteGuards'
 import { Layout } from './components/Layout'
+import { BusinessProfilePage } from './pages/BusinessProfilePage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -25,7 +26,10 @@ export const router = createBrowserRouter([
       },
       {
         element: <ProtectedRoute />,
-        children: [{ index: true, element: <HomePage /> }],
+        children: [
+          { index: true, element: <HomePage /> },
+          { path: 'business', element: <BusinessProfilePage /> },
+        ],
       },
       { path: '*', element: <NotFoundPage /> },
     ],
