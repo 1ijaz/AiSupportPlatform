@@ -60,6 +60,19 @@ dotnet run --project src/AiSupport.Api --launch-profile http
 | http://localhost:5080/openapi/v1.json | OpenAPI document |
 
 HTTPS profile: `--launch-profile https` → https://localhost:7080.
+
+**Configuration:** settings load in this order (later wins): `appsettings.json` → `appsettings.Development.json`
+→ user-secrets → environment variables (`Section__Key`, e.g. `Cors__AllowedOrigins__0`).
+Secrets (DB password, JWT key) go in user-secrets locally, never in appsettings:
+
+```powershell
+cd backend/src/AiSupport.Api
+dotnet user-secrets set "Some:Key" "value"
+dotnet user-secrets list
+```
+
+**Errors** are always returned as ProblemDetails JSON (`title`, `detail`, `status`, `traceId`).
+`GET /api/system/throw` (Development only) demonstrates this.
 You can also send requests from `backend/src/AiSupport.Api/AiSupport.Api.http` in VS / VS Code (REST Client).
 
 ### Frontend (React + Vite)

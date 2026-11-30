@@ -21,6 +21,18 @@ public class SystemController(IWebHostEnvironment environment) : ControllerBase
             Environment: environment.EnvironmentName,
             ServerTimeUtc: DateTime.UtcNow));
     }
+
+    // GET /api/system/throw (Development only)
+    // Deliberately throws so you can watch GlobalExceptionHandler at work:
+    // the log shows the full exception, while the client receives clean ProblemDetails JSON.
+    [HttpGet("throw")]
+    public IActionResult Throw()
+    {
+        if (!environment.IsDevelopment())
+            return NotFound();
+
+        throw new InvalidOperationException("Test exception from /api/system/throw (Development only).");
+    }
 }
 
 // A DTO (Data Transfer Object) defines exactly what leaves the API.

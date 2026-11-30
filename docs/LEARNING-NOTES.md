@@ -89,6 +89,25 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **Versions note:** the Vite template now ships TypeScript 7 (native Go compiler, much faster `tsc`),
   React Router 8 (import `RouterProvider` from `react-router/dom`) and `oxlint` instead of ESLint.
 
+### Chunk 1.3: Configuration & cross-cutting concerns
+- **ProblemDetails (RFC 9457)** = one standard error JSON shape. `AddProblemDetails()` + `IExceptionHandler`
+  (`GlobalExceptionHandler`) + `UseExceptionHandler()` handle unhandled exceptions; `UseStatusCodePages()`
+  does the same for empty 404/405 responses. `traceId` links a client-visible error to the server log entry.
+- **Hide internals outside Development.** Exception messages can contain internal details. Later, AI errors may
+  include prompts or document text, so production shows a generic `detail`.
+- **Client cancellation ≠ server error.** `OperationCanceledException` with `RequestAborted` → 499, logged as info.
+  Essential once users can stop a streaming AI answer.
+- **Configuration layering:** appsettings → appsettings.{Env} → user-secrets (dev) → env vars → command line.
+  User-secrets live in `%APPDATA%\Microsoft\UserSecrets\<UserSecretsId>\secrets.json`, outside the repo.
+- **Options pattern:** bind a section to a class (`CorsSettings`), inject `IOptions<T>`, validate with
+  `.Validate(...)` + `.ValidateOnStart()` so bad config fails at startup. We'll use the same for AI model settings
+  (model names, Ollama URL), so swapping models is a config change.
+- **Middleware order lesson (found by testing!):** with `UseHttpLogging()` *inside* `UseExceptionHandler()`, a crashed
+  request was logged as **200**, because the handler sets 500 only after inner middleware completes. Logging must be outermost.
+- **CORS:** a disallowed origin still gets a 204 preflight but *without* `Access-Control-Allow-Origin`, so the browser blocks it.
+  Origins must be exact (`http://localhost:5173`, no trailing slash), which is why we validate them.
+- **Don't log bodies/headers:** they'll contain JWTs, customer messages and document text.
+
 ---
 
 ## Part E: Interview Notes
@@ -103,3 +122,9 @@ The LLM is a **smart new support employee who knows nothing about your company**
   are allowed. A dev proxy sidesteps it by making requests same-origin.
 - *"Why cancel fetches on unmount?"* Avoid wasted work, race conditions (an old slow response overwriting
   a newer one), and state updates on unmounted components.
+- *"IOptions vs IOptionsSnapshot vs IOptionsMonitor?"* `IOptions<T>`: singleton, read once. `IOptionsSnapshot<T>`:
+  re-read per request (scoped). `IOptionsMonitor<T>`: singleton with change notifications (reload on file change).
+- *"Where do you keep secrets in .NET?"* Dev: user-secrets. Prod: environment variables or a secret store
+  (Key Vault, etc.). Never in source control; user-secrets is not encryption, just "outside the repo".
+- *"Why does middleware order matter?"* Each middleware wraps the ones after it: request flows in, response flows
+  back out in reverse. Exception handler must wrap what it protects; CORS must run before auth; logging outermost.

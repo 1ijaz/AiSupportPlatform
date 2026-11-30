@@ -27,7 +27,7 @@ backend/
 ├── AiSupport.slnx
 ├── src/AiSupport.Api/
 │   ├── Program.cs                 # DI registration, middleware pipeline
-│   ├── Common/                    # exception handling, tenant context, result helpers
+│   ├── Common/                    # ✅ Errors/GlobalExceptionHandler, ✅ Configuration/CorsSettings; tenant context (2.4)
 │   ├── Data/                      # AppDbContext, entity configurations, migrations
 │   ├── Domain/                    # entities: Business, Assistant, Document, Conversation, ...
 │   ├── Features/

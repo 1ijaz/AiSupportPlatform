@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Chunk 1.2 complete, awaiting approval to start **Chunk 1.3**.
+**Current status:** Chunk 1.3 complete, awaiting approval to start **Chunk 1.4**.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -14,7 +14,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 ## Phase 1: Solution Setup & Project Structure
 - ✅ 1.1 `git init`, `.gitignore`, `.editorconfig`; .NET 10 solution + Web API project; `/health` endpoint; OpenAPI + Scalar UI
 - ✅ 1.2 React + TS app with Vite; React Router; API client layer; Vite dev proxy; page that calls `/health`
-- ⬜ 1.3 Configuration & cross-cutting: appsettings layering, user-secrets, global exception handler (ProblemDetails), structured logging, CORS
+- ✅ 1.3 Configuration & cross-cutting: appsettings layering, user-secrets, global exception handler (ProblemDetails), structured logging, CORS
 - ⬜ 1.4 Local infrastructure: create app DB/user in native PostgreSQL; `docker-compose.yml` with Qdrant (data on D:); verify both reachable
 
 ## Phase 2: Database Design & Authentication
@@ -93,3 +93,4 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 | 0.1 | 2026-11-30 | Environment analysed; architecture & roadmap created |
 | 1.1 | 2026-11-30 | Git repo, `AiSupport.slnx`, `AiSupport.Api` (net10.0), `/health`, `/api/system/info`, OpenAPI + Scalar 3.4.0 |
 | 1.2 | 2026-11-30 | Vite 8 + React 19 + TS 7 app; React Router 8; `httpClient` API layer; dev proxy; Home page calls `/api/system/info` |
+| 1.3 | 2026-11-30 | `GlobalExceptionHandler` + ProblemDetails (incl. 404s); options pattern (`CorsSettings`, validated on start); config-driven CORS; HTTP request logging; user-secrets initialised |
