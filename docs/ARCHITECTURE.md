@@ -56,12 +56,13 @@ Repositories are **not** wrapped around EF Core (DbContext already is a unit of 
 
 ```
 frontend/src/
-├── api/          # typed API client (fetch wrapper, auth header, SSE stream reader)
-├── auth/         # AuthContext, ProtectedRoute
-├── components/   # shared UI (Layout, Button, Spinner, ErrorMessage)
-├── features/     # assistants/, knowledge-base/, chat/, conversations/, dashboard/
-├── pages/        # route-level components
-└── routes.tsx
+├── api/          # ✅ httpClient.ts (the ONLY fetch caller) + one typed module per backend area (systemApi.ts, ...)
+├── auth/         # AuthContext, ProtectedRoute (2.5)
+├── components/   # ✅ Layout, StatusMessage (Spinner, ErrorMessage)
+├── features/     # assistants/, knowledge-base/, chat/, conversations/, dashboard/ (as built)
+├── pages/        # ✅ HomePage, NotFoundPage
+├── routes.tsx    # ✅ createBrowserRouter route table
+└── main.tsx      # ✅ RouterProvider (from 'react-router/dom')
 ```
 
 ## 4. Key Design Decisions

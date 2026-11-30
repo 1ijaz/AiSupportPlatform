@@ -74,6 +74,21 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **DTOs** (`record SystemInfoResponse`) define exactly what leaves the API. This matters a lot later: an
   assistant's *system prompt* must never accidentally be serialized to the public chat client.
 
+### Chunk 1.2: React frontend & frontend↔backend communication
+- **Request flow in development:**
+  `HomePage` → `systemApi.getInfo()` → `httpClient` → `fetch('/api/system/info')` → **Vite dev server (5173)**
+  → proxy → **ASP.NET Core (5080)** → `SystemController` → DTO serialized to camelCase JSON → back the same way.
+- **Why a dev proxy?** Browsers block cross-origin requests unless the server opts in (CORS). With the proxy,
+  the browser only sees one origin, so there's nothing to block. (Server-to-server calls aren't subject to CORS.)
+- **API layer.** Components never call `fetch` directly. One `httpClient` handles base URL, headers, error
+  parsing (ProblemDetails) and "server unreachable" (proxy 502). The JWT header will be added there in 2.5.
+- **Explicit UI states** as a discriminated union (`loading | error | success`): essential for AI features,
+  where responses are slow and the model may be offline.
+- **AbortController** cancels in-flight requests when a component unmounts. Later it's how a user will
+  **stop an AI response mid-stream**.
+- **Versions note:** the Vite template now ships TypeScript 7 (native Go compiler, much faster `tsc`),
+  React Router 8 (import `RouterProvider` from `react-router/dom`) and `oxlint` instead of ESLint.
+
 ---
 
 ## Part E: Interview Notes
@@ -84,3 +99,7 @@ The LLM is a **smart new support employee who knows nothing about your company**
   available, so it can actually serve traffic. Our `/health` will grow into a readiness check.
 - *"Why not return EF entities from controllers?"* Over-posting/over-exposure risk, tight coupling of API contract
   to DB schema, and circular-reference serialization issues. Use DTOs.
+- *"What is CORS and who enforces it?"* The **browser** enforces it; the server only declares which origins
+  are allowed. A dev proxy sidesteps it by making requests same-origin.
+- *"Why cancel fetches on unmount?"* Avoid wasted work, race conditions (an old slow response overwriting
+  a newer one), and state updates on unmounted components.

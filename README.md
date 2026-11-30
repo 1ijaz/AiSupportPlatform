@@ -11,7 +11,7 @@ answers **from that business's documents** (RAG), running fully locally with no 
 
 | Layer | Technology |
 |---|---|
-| Frontend | React + TypeScript (Vite), React Router |
+| Frontend | React 19 + TypeScript 7 (Vite 8), React Router 8 |
 | Backend | ASP.NET Core Web API (.NET 10) |
 | AI model runtime | Ollama (local, CPU) |
 | AI abstraction | Microsoft.Extensions.AI (`IChatClient`, `IEmbeddingGenerator`) via OllamaSharp |
@@ -62,4 +62,18 @@ dotnet run --project src/AiSupport.Api --launch-profile http
 HTTPS profile: `--launch-profile https` → https://localhost:7080.
 You can also send requests from `backend/src/AiSupport.Api/AiSupport.Api.http` in VS / VS Code (REST Client).
 
-_Frontend, database and AI setup instructions will be added as their chunks are completed._
+### Frontend (React + Vite)
+
+First time only: `cd frontend` then `npm install`.
+
+```powershell
+cd D:\Projects\AiSupportPlatform\frontend
+npm run dev      # http://localhost:5173 (start the backend first)
+npm run build    # type-check + production build
+npm run lint     # oxlint
+```
+
+In development, Vite proxies `/api/*` and `/health` to the backend at `http://localhost:5080`,
+so the frontend uses relative URLs and needs no CORS setup.
+
+_Database and AI setup instructions will be added as their chunks are completed._

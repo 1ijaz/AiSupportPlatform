@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-11-30 · **Last completed chunk:** 1.1 · **Next chunk:** 1.2 (awaiting approval)
+**Last updated:** 2026-11-30 · **Last completed chunk:** 1.2 · **Next chunk:** 1.3 (awaiting approval)
 
 ## Project location
 `D:\Projects\AiSupportPlatform` (on D: because C: has only ~10 GB free). Git repo initialised on branch `main`.
@@ -15,7 +15,8 @@ _Read this first when starting a fresh Claude Code session._
 - Commit only when the user asks.
 
 ## Current implementation status
-Backend skeleton runs. No frontend, database, auth, or AI yet.
+Backend skeleton and React frontend run and talk to each other. No database, auth, or AI yet.
+Git: Chunk 1.1 committed (`b12e3e3`); Chunk 1.2 changes are uncommitted until the user approves a commit.
 
 | Path | Purpose |
 |---|---|
@@ -25,11 +26,19 @@ Backend skeleton runs. No frontend, database, auth, or AI yet.
 | `backend/src/AiSupport.Api/AiSupport.Api.http` | Ready-made HTTP requests |
 | `backend/src/AiSupport.Api/Properties/launchSettings.json` | Ports: http **5080**, https **7080** |
 | `.gitignore` (dotnet template, includes node_modules), `.editorconfig` | Repo hygiene |
+| `frontend/vite.config.ts` | Dev server 5173; proxies `/api`, `/health` → 5080 |
+| `frontend/src/api/httpClient.ts` | Only place calling `fetch`; `ApiError`, ProblemDetails parsing, 502 → "backend not running" |
+| `frontend/src/api/systemApi.ts` | Typed API module pattern (mirror backend DTOs) |
+| `frontend/src/routes.tsx`, `main.tsx` | `createBrowserRouter` route table; `RouterProvider` from `react-router/dom` |
+| `frontend/src/components/Layout.tsx`, `StatusMessage.tsx` | App shell; shared Spinner / ErrorMessage |
+| `frontend/src/pages/HomePage.tsx` | Calls `/api/system/info`; loading/error/success union + AbortController pattern |
 | `docs/*` | Architecture, roadmap, learning notes, this handoff |
 
-Packages: `Microsoft.AspNetCore.OpenApi` 10.0.12, `Scalar.AspNetCore` 3.4.0.
+Backend packages: `Microsoft.AspNetCore.OpenApi` 10.0.12, `Scalar.AspNetCore` 3.4.0.
+Frontend: React 19.3, React Router 8.5, Vite 8.4, TypeScript 7.0 (native tsc), oxlint (no ESLint).
 
-Verified: build has 0 warnings; `/health` → 200 Healthy; `/api/system/info` → JSON; `/openapi/v1.json` and `/scalar` → 200.
+Verified: backend build 0 warnings; `/health`, `/api/system/info`, `/openapi/v1.json`, `/scalar` → 200.
+Frontend `npm run build` and `npm run lint` clean; via proxy `/api/system/info` → 200; with API stopped → 502.
 
 ## Environment facts (verified 2026-11-30)
 - .NET SDK 10.0.401 (+ 9.0.305); target **net10.0**. `dotnet-ef` 10.0.9 installed globally.
@@ -39,13 +48,14 @@ Verified: build has 0 warnings; `/health` → 200 Healthy; `/api/system/info` �
 - Ollama: **not installed**.
 - Hardware: i7-10510U 4C/8T, 32 GB RAM, Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 1.2
-1. Create `frontend/` with Vite React + TypeScript template (npm).
-2. Add React Router; basic `Layout` + Home page; folder structure per docs/ARCHITECTURE.md §3.
-3. Create `src/api/` client layer (typed fetch wrapper, error handling).
-4. Configure Vite dev proxy `/api` and `/health` → `http://localhost:5080` (avoids CORS in dev).
-5. Home page calls `/api/system/info` and shows the result with loading/error states.
-6. Verify `npm run build` and lint pass; explain SPA ↔ API communication & the dev proxy. Update docs.
+## Exact next task: Chunk 1.3 (configuration & cross-cutting concerns)
+1. Global exception handling: `IExceptionHandler` + `AddProblemDetails()` so every error is ProblemDetails JSON
+   (frontend `httpClient` already parses `title`/`detail`).
+2. Configuration: strongly-typed options pattern (`IOptions<T>`) with a sample section; appsettings layering
+   (appsettings.json → appsettings.Development.json → user-secrets → env vars); init `dotnet user-secrets`.
+3. Logging: tune log levels in appsettings; request logging (`UseHttpLogging` or minimal custom), no secrets logged.
+4. CORS policy for the frontend origin (configured, not hardcoded) for non-proxy scenarios.
+5. Verify: throw a test exception → ProblemDetails; build; frontend still works. Update docs.
 
 ## Known issues / watch-outs
 - `/health` is mapped with `MapHealthChecks`, so it doesn't appear in the OpenAPI doc (expected).
