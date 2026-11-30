@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 2 complete (2.1–2.5), awaiting approval to start **Chunk 3.1**.
+**Current status:** Phase 3 complete (3.1–3.4), awaiting approval to start **Chunk 4.1** (Ollama).
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -28,7 +28,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 3.1 Business profile API (get/update) + profile page
 - ✅ 3.2 `Assistant` entity (name, description, welcome message, system instructions, active, public key) + CRUD API
 - ✅ 3.3 Assistant management UI: list, create/edit form, activate/deactivate
-- ⬜ 3.4 Input validation + first xUnit unit tests for services
+- ✅ 3.4 Input validation + first xUnit unit tests for services
 
 ## Phase 4: Ollama Integration & First AI Chat
 - ⬜ 4.1 Install Ollama; set `OLLAMA_MODELS` to D:; CLI smoke test. *Concepts: LLM, tokens, context window, inference*

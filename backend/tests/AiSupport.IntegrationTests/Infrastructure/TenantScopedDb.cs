@@ -3,7 +3,7 @@ using AiSupport.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace AiSupport.Tests.Infrastructure;
+namespace AiSupport.IntegrationTests.Infrastructure;
 
 // An AppDbContext exactly like the app's (same provider, naming, connection) but acting for a chosen tenant,
 // to test the query filters and the write guard directly, without HTTP.

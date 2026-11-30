@@ -280,6 +280,32 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **UX for destructive actions:** confirm before delete; 404 from the API is shown as "does not exist" (it might really
   belong to another business, and the UI doesn't reveal that either).
 
+### Chunk 3.4: Validation layers & unit tests
+- **Two validation layers, different jobs:**
+  1. *DTO attributes* (`[Required]`, `[StringLength]`): run before the action, report all fields at once, show in OpenAPI.
+     Friendly `ErrorMessage`s (`{1}` = max, `{2}` = min).
+  2. *Domain invariants* in `Business` / `Assistant` (`DomainText.Required/Optional`): **trim first, then validate**, for
+     every code path (API, seed data, future background jobs). They throw `DomainValidationException(field, message)`.
+- **Why both?** `"  X  "` passes `[StringLength(MinimumLength = 2)]` (5 characters) but is really `"X"`. Only the entity
+  catches it (tested). The entity is the guarantee; the DTO gives early, friendly feedback.
+- **Exception handlers run in registration order:** `DomainValidationExceptionHandler` (→ 400 `ValidationProblemDetails`,
+  same shape as model validation, no error log) is registered before `GlobalExceptionHandler` (→ 500).
+- **Validate everything, then assign:** a failed `Update` leaves the entity unchanged (tested).
+- **EF materialization ≠ construction:** EF loads rows through the private parameterless constructor, so stored data
+  isn't re-validated on read. A rule that gets stricter later won't break reads of old rows (tested with raw SQL).
+  Changing such a row still has to satisfy the new rules.
+- **Fixing a message bug found by a test:** `"{label} is required."` + "Instructions" → "Instructions is required."
+  Renamed the label to "System prompt" in both layers.
+- **Unit vs integration tests, as separate projects:** `AiSupport.UnitTests` (no Docker/DB/HTTP, about 5 s) for entities and
+  services with fake dependencies; `AiSupport.IntegrationTests` (Testcontainers + WebApplicationFactory) for the pipeline,
+  SQL, filters and isolation.
+- **Testing time-dependent code:** `JwtTokenService` takes a `TimeProvider`; tests pass `FakeTimeProvider` and call
+  `Advance(61 min)` to check expiry instantly.
+- **Guid v7 nuance (found by a test):** ids are ordered by *millisecond*; two ids created in the same millisecond can sort
+  either way.
+- **Rate limiting meets automated tests:** running several browser suites back-to-back exceeded 10 auth requests/minute and
+  got 429, which is correct behaviour. Integration tests raise the limit via configuration.
+
 ---
 
 ## Part E: Interview Notes
@@ -305,6 +331,11 @@ The LLM is a **smart new support employee who knows nothing about your company**
   explicit and reviewed; isolation is covered by tests.
 - *"Why test against a real database?"* Providers differ (SQL translation, constraints, case sensitivity, null semantics).
   Testcontainers gives a disposable real instance per run.
+- *"Where do you validate input?"* At the boundary (DTO validation, for fast friendly errors) AND in the domain (invariants that
+  hold whatever the entry point). Never trust only the client.
+- *"Unit vs integration test?"* Unit: one class, fake dependencies, milliseconds. Integration: real components together
+  (HTTP pipeline + database). Keep them in separate projects so unit tests stay fast and need no infrastructure.
+- *"How do you test code that depends on the current time?"* Inject a clock (`TimeProvider`) and use `FakeTimeProvider` in tests.
 - *"Where should a SPA store a JWT?"* See Chunk 2.5 notes: memory (safest, lost on refresh), localStorage
   (survives refresh, readable by XSS), or an httpOnly cookie (not readable by JS, but needs CSRF protection).
 - *"Is a JWT encrypted?"* No, only signed (JWS). Anyone can decode the payload; the signature only proves integrity.

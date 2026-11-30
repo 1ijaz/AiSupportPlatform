@@ -1,10 +1,10 @@
 using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
-using AiSupport.Tests.Infrastructure;
+using AiSupport.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
-namespace AiSupport.Tests.Tenancy;
+namespace AiSupport.IntegrationTests.Tenancy;
 
 // The write side of tenant isolation (AppDbContext.ApplyTenantRules), tested directly on the DbContext.
 // These paths can't be reached through the API today; that's exactly why they need their own tests:

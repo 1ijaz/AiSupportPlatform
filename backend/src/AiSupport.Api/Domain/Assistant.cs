@@ -9,6 +9,7 @@ namespace AiSupport.Api.Domain;
 // through a public page identified by PublicKey.
 public sealed class Assistant : ITenantOwned
 {
+    public const int NameMinLength = 2;
     public const int NameMaxLength = 100;
     public const int DescriptionMaxLength = 500;
     public const int WelcomeMessageMaxLength = 500;
@@ -45,17 +46,15 @@ public sealed class Assistant : ITenantOwned
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
 
+    // INVARIANTS (Chunk 3.4): every value is trimmed and validated here, so an Assistant can't hold
+    // invalid data no matter which code creates or changes it. Field names match the request DTO.
     public Assistant(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive = false)
     {
-        Name = name;
-        Description = description;
-        WelcomeMessage = welcomeMessage;
-        SystemInstructions = systemInstructions;
-        IsActive = isActive;
+        Name = WelcomeMessage = SystemInstructions = "";
+        Apply(name, description, welcomeMessage, systemInstructions, isActive);
     }
 
-    // Used by EF Core when loading rows (it sets properties itself). The parameter names of the public
-    // constructor don't cover every property, so EF needs this one.
+    // For EF Core when loading rows: data already in the database is not re-validated on read.
     private Assistant()
     {
         Name = WelcomeMessage = SystemInstructions = "";
@@ -63,12 +62,24 @@ public sealed class Assistant : ITenantOwned
 
     public void Update(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive)
     {
-        Name = name;
-        Description = description;
-        WelcomeMessage = welcomeMessage;
-        SystemInstructions = systemInstructions;
-        IsActive = isActive;
+        Apply(name, description, welcomeMessage, systemInstructions, isActive);
         UpdatedAtUtc = DateTimeOffset.UtcNow;
+    }
+
+    // Validate EVERYTHING first, then assign: a failed update must not leave the entity half-changed.
+    private void Apply(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive)
+    {
+        var validName = DomainText.Required(name, "Name", "Name", NameMaxLength, NameMinLength);
+        var validDescription = DomainText.Optional(description, "Description", "Description", DescriptionMaxLength);
+        var validWelcome = DomainText.Required(welcomeMessage, "WelcomeMessage", "Welcome message", WelcomeMessageMaxLength);
+        var validInstructions = DomainText.Required(
+            systemInstructions, "SystemInstructions", "System prompt", SystemInstructionsMaxLength);
+
+        Name = validName;
+        Description = validDescription;
+        WelcomeMessage = validWelcome;
+        SystemInstructions = validInstructions;
+        IsActive = isActive;
     }
 
     // 128 bits from a cryptographic RNG: guessing a valid key is practically impossible.

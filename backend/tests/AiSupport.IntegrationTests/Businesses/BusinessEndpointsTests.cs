@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using AiSupport.Api.Features.Businesses;
-using AiSupport.Tests.Infrastructure;
+using AiSupport.IntegrationTests.Infrastructure;
 
-namespace AiSupport.Tests.Businesses;
+namespace AiSupport.IntegrationTests.Businesses;
 
 public sealed class BusinessEndpointsTests(ApiFactory api)
 {

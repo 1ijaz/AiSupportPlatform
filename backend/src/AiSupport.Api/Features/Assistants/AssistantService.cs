@@ -34,9 +34,9 @@ public sealed class AssistantService(AppDbContext db) : IAssistantService
 
     public async Task<AssistantResponse> CreateAsync(AssistantRequest request, CancellationToken cancellationToken)
     {
+        // The entity trims and validates (DomainValidationException → 400), so values pass straight through.
         var assistant = new Assistant(
-            request.Name.Trim(), Normalize(request.Description), request.WelcomeMessage.Trim(),
-            request.SystemInstructions.Trim(), request.IsActive);
+            request.Name, request.Description, request.WelcomeMessage, request.SystemInstructions, request.IsActive);
 
         db.Assistants.Add(assistant);
         await db.SaveChangesAsync(cancellationToken);   // BusinessId stamped here
@@ -51,8 +51,7 @@ public sealed class AssistantService(AppDbContext db) : IAssistantService
             return null;   // doesn't exist, OR belongs to another business: the caller can't tell which
 
         assistant.Update(
-            request.Name.Trim(), Normalize(request.Description), request.WelcomeMessage.Trim(),
-            request.SystemInstructions.Trim(), request.IsActive);
+            request.Name, request.Description, request.WelcomeMessage, request.SystemInstructions, request.IsActive);
         await db.SaveChangesAsync(cancellationToken);
 
         return ToResponseCompiled(assistant);
@@ -74,6 +73,4 @@ public sealed class AssistantService(AppDbContext db) : IAssistantService
 
     // Compiling an expression is expensive, so do it once.
     private static readonly Func<Assistant, AssistantResponse> ToResponseCompiled = ToResponse.Compile();
-
-    private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

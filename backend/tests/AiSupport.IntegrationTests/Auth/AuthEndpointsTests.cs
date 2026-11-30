@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using AiSupport.Api.Features.Auth;
-using AiSupport.Tests.Infrastructure;
+using AiSupport.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 
-namespace AiSupport.Tests.Auth;
+namespace AiSupport.IntegrationTests.Auth;
 
 // Integration tests: real HTTP pipeline (routing, validation, auth, rate limiting) + real PostgreSQL.
 public sealed class AuthEndpointsTests(ApiFactory api)

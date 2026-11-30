@@ -27,7 +27,7 @@ public sealed class BusinessService(AppDbContext db) : IBusinessService
         if (business is null)
             return null;
 
-        business.Rename(request.Name.Trim());
+        business.Rename(request.Name);   // trims + validates (DomainValidationException → 400)
         await db.SaveChangesAsync(cancellationToken);
 
         return new BusinessResponse(business.Id, business.Name, business.CreatedAtUtc);

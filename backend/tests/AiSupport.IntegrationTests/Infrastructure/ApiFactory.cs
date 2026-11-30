@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 
-namespace AiSupport.Tests.Infrastructure;
+namespace AiSupport.IntegrationTests.Infrastructure;
 
 // Runs the REAL API in memory (WebApplicationFactory: no ports, no separate process) against a REAL,
 // throwaway PostgreSQL 18 started in Docker by Testcontainers. Real Postgres matters here: tenant filters,

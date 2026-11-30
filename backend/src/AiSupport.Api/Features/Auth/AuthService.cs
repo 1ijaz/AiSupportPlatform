@@ -33,7 +33,18 @@ public sealed class AuthService(
     public async Task<RegisterResult> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken)
     {
         var email = request.Email.Trim();
-        var business = new Business(request.BusinessName.Trim());
+
+        Business business;
+        try
+        {
+            business = new Business(request.BusinessName);   // trims + validates
+        }
+        catch (DomainValidationException ex)
+        {
+            // The entity calls its field "Name"; in THIS request it's "BusinessName".
+            return Failed(nameof(RegisterRequest.BusinessName), ex.Message);
+        }
+
         var user = new AppUser { BusinessId = business.Id, Email = email, UserName = email };
 
         // ONE transaction for both rows: we only *track* the business here, and UserManager.CreateAsync

@@ -2,7 +2,7 @@ using System.Security.Claims;
 using AiSupport.Api.Common.Auth;
 using AiSupport.Api.Common.Tenancy;
 
-namespace AiSupport.Tests.Tenancy;
+namespace AiSupport.UnitTests;
 
 // Plain unit tests: no HTTP, no database. Fast, and they pin down the "fail closed" rules.
 public sealed class HttpTenantContextTests

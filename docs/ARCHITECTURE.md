@@ -29,12 +29,12 @@ backend/
 │   ├── Program.cs                 # DI registration, middleware pipeline
 │   ├── Common/                    # ✅ Errors/, Configuration/ (Cors, Qdrant, Jwt), Health/, Auth/ (claim names), Tenancy/, OpenApi/
 │   ├── Data/                      # ✅ AppDbContext, ✅ Configurations/ (IEntityTypeConfiguration), ✅ Migrations/
-│   ├── Domain/                    # entities: ✅ Business; Assistant, Document, Conversation, ...
+│   ├── Domain/                    # entities with invariants: ✅ Business, AppUser, Assistant; Document, Conversation, ...
 │   ├── Features/
 │   │   ├── Diagnostics/           # system info (✅ 1.1); not "System", which would shadow .NET's System namespace
 │   │   ├── Auth/                  # ✅ register/login/me, JWT issuing (AuthService, JwtTokenService)
-│   │   ├── Businesses/
-│   │   ├── Assistants/
+│   │   ├── Businesses/            # ✅ GET/PUT /api/business (own business)
+│   │   ├── Assistants/            # ✅ CRUD /api/assistants
 │   │   ├── KnowledgeBase/         # upload, extraction, chunking, ingestion job
 │   │   ├── Chat/                  # admin playground + public customer chat
 │   │   ├── Conversations/
@@ -46,7 +46,9 @@ backend/
 │       ├── Retrieval/             # RAG: embed query → search Qdrant → build context
 │       ├── VectorStore/           # Qdrant wrapper
 │       └── Prompts/               # system prompt templates
-└── tests/AiSupport.Tests/         # ✅ xUnit v3: unit + integration (WebApplicationFactory + Testcontainers postgres:18)
+└── tests/
+    ├── AiSupport.UnitTests/       # ✅ xUnit v3: entities, services with fakes (no Docker/DB)
+    └── AiSupport.IntegrationTests/ # ✅ xUnit v3: WebApplicationFactory + Testcontainers postgres:18
 ```
 
 Each feature folder holds its controller, DTOs, and service (`IXxxService` + implementation).
@@ -59,7 +61,7 @@ frontend/src/
 ├── api/          # ✅ httpClient.ts (the ONLY fetch caller) + one typed module per backend area (systemApi.ts, ...)
 ├── auth/         # ✅ AuthProvider, authContext (useAuth), RouteGuards (Protected/GuestOnly), tokenStorage
 ├── components/   # ✅ Layout, StatusMessage (Spinner, ErrorMessage)
-├── features/     # assistants/, knowledge-base/, chat/, conversations/, dashboard/ (as built)
+├── features/     # ✅ assistants/ (list + editor); knowledge-base/, chat/, conversations/, dashboard/ (as built)
 ├── pages/        # ✅ HomePage (protected), LoginPage, RegisterPage, NotFoundPage
 ├── routes.tsx    # ✅ createBrowserRouter route table
 └── main.tsx      # ✅ RouterProvider (from 'react-router/dom')

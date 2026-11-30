@@ -27,7 +27,7 @@ answers **from that business's documents** (RAG), running fully locally with no 
 AiSupportPlatform/
 ├── backend/
 │   ├── src/AiSupport.Api/     # ASP.NET Core Web API
-│   └── tests/AiSupport.Tests/ # xUnit v3 unit + integration tests
+│   └── tests/                 # AiSupport.UnitTests + AiSupport.IntegrationTests (xUnit v3)
 ├── frontend/                  # React + Vite app
 ├── infra/postgres/            # one-time database setup script
 ├── docker-compose.yml         # Qdrant only
@@ -114,13 +114,15 @@ You can also send requests from `backend/src/AiSupport.Api/AiSupport.Api.http` i
 
 ### Backend tests
 
-Needs **Docker Desktop running**: integration tests start a throwaway `postgres:18` container (Testcontainers),
-so they never touch your dev database.
-
 ```powershell
 cd D:\Projects\AiSupportPlatform\backend
-dotnet test
+dotnet test                                          # everything
+dotnet test --project tests/AiSupport.UnitTests       # fast: no Docker, no database (about 5 s)
+dotnet test --project tests/AiSupport.IntegrationTests
 ```
+
+Integration tests need **Docker Desktop running**: they start a throwaway `postgres:18` container (Testcontainers),
+so they never touch your dev database.
 
 ### Frontend (React + Vite)
 

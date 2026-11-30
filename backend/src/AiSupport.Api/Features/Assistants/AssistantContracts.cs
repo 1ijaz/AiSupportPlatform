@@ -4,11 +4,28 @@ using AiSupport.Api.Domain;
 namespace AiSupport.Api.Features.Assistants;
 
 // Used for both create (POST) and full update (PUT). No BusinessId: that comes from the token.
+// TWO validation layers (Chunk 3.4):
+//   1. These attributes: checked by [ApiController] before the action runs; all errors at once, readable messages,
+//      and documented in OpenAPI.
+//   2. The Assistant entity's invariants: trim first, then validate; the guarantee for every code path.
+// In the attribute messages, {1} = maximum length and {2} = minimum length.
 public sealed record AssistantRequest(
-    [Required, StringLength(Assistant.NameMaxLength, MinimumLength = 2)] string Name,
-    [StringLength(Assistant.DescriptionMaxLength)] string? Description,
-    [Required, StringLength(Assistant.WelcomeMessageMaxLength)] string WelcomeMessage,
-    [Required, StringLength(Assistant.SystemInstructionsMaxLength)] string SystemInstructions,
+    [Required(ErrorMessage = "Name is required.")]
+    [StringLength(Assistant.NameMaxLength, MinimumLength = Assistant.NameMinLength,
+        ErrorMessage = "Name must be between {2} and {1} characters.")]
+    string Name,
+
+    [StringLength(Assistant.DescriptionMaxLength, ErrorMessage = "Description can be at most {1} characters.")]
+    string? Description,
+
+    [Required(ErrorMessage = "Welcome message is required.")]
+    [StringLength(Assistant.WelcomeMessageMaxLength, ErrorMessage = "Welcome message can be at most {1} characters.")]
+    string WelcomeMessage,
+
+    [Required(ErrorMessage = "System prompt is required.")]
+    [StringLength(Assistant.SystemInstructionsMaxLength, ErrorMessage = "System prompt can be at most {1} characters.")]
+    string SystemInstructions,
+
     bool IsActive);
 
 // List view: just enough for a table. SystemInstructions can be long, so it's left out.

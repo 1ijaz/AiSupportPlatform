@@ -5,10 +5,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using AiSupport.Api.Data;
 using AiSupport.Api.Features.Auth;
-using AiSupport.Tests.Infrastructure;
+using AiSupport.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
-namespace AiSupport.Tests.Tenancy;
+namespace AiSupport.IntegrationTests.Tenancy;
 
 // The most important tests in the project: one business must NEVER see another business's data.
 public sealed class TenantIsolationTests(ApiFactory api)

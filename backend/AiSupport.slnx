@@ -3,6 +3,7 @@
     <Project Path="src/AiSupport.Api/AiSupport.Api.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/AiSupport.Tests/AiSupport.Tests.csproj" />
+    <Project Path="tests/AiSupport.IntegrationTests/AiSupport.IntegrationTests.csproj" />
+    <Project Path="tests/AiSupport.UnitTests/AiSupport.UnitTests.csproj" />
   </Folder>
 </Solution>

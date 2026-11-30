@@ -2,10 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using AiSupport.Api.Domain;
 using AiSupport.Api.Features.Assistants;
-using AiSupport.Tests.Infrastructure;
+using AiSupport.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 
-namespace AiSupport.Tests.Assistants;
+namespace AiSupport.IntegrationTests.Assistants;
 
 public sealed class AssistantEndpointsTests(ApiFactory api)
 {

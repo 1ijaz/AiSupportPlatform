@@ -69,7 +69,9 @@ builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = context =>
         context.ProblemDetails.Instance = $"{context.HttpContext.Request.Method} {context.HttpContext.Request.Path}";
 });
-builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+// Handlers are tried in registration order: specific ones first, the catch-all last.
+builder.Services.AddExceptionHandler<DomainValidationExceptionHandler>();   // entity validation → 400
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();             // everything else → 500
 
 // ── Typed configuration (options pattern) + CORS ────────────────────────────
 // Bind the "Cors" section to CorsSettings and validate it when the app STARTS,
