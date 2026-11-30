@@ -2,6 +2,8 @@ using AiSupport.Api.Common.Configuration;
 using AiSupport.Api.Common.Errors;
 using AiSupport.Api.Common.Health;
 using AiSupport.Api.Data;
+using AiSupport.Api.Domain;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpLogging;
@@ -109,6 +111,33 @@ builder.Services.AddDbContext<AppDbContext>(options =>
                .EnableSensitiveDataLogging();
     }
 });
+
+// ── Identity: user accounts, password hashing, lockout ──────────────────────
+// AddIdentityCore (not AddIdentity) registers the user/password machinery WITHOUT cookie
+// authentication: our admin app authenticates with JWT bearer tokens (Chunk 2.3).
+builder.Services.AddIdentityCore<AppUser>(options =>
+    {
+        // Password policy follows current NIST guidance (SP 800-63B): LENGTH beats complexity rules.
+        // "Tr0ub4dor&3"-style rules make passwords harder to remember, not harder to crack.
+        options.Password.RequiredLength = 10;
+        options.Password.RequiredUniqueChars = 4;      // rejects "aaaaaaaaaa"
+        options.Password.RequireDigit = false;
+        options.Password.RequireLowercase = false;
+        options.Password.RequireUppercase = false;
+        options.Password.RequireNonAlphanumeric = false;
+
+        // Brute-force protection: 5 wrong passwords → account locked for 15 minutes.
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        options.Lockout.AllowedForNewUsers = true;
+
+        // The email is the login name, so it must be unique (checked case-insensitively
+        // via the NormalizedEmail column).
+        options.User.RequireUniqueEmail = true;
+    })
+    .AddRoles<IdentityRole<Guid>>()
+    .AddEntityFrameworkStores<AppDbContext>()  // store users in AppDbContext → PostgreSQL
+    .AddSignInManager();                       // password checks WITH lockout counting (used by login)
 
 builder.Services.AddOptions<QdrantSettings>()
     .Bind(builder.Configuration.GetSection(QdrantSettings.SectionName))

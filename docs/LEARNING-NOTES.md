@@ -144,6 +144,23 @@ The LLM is a **smart new support employee who knows nothing about your company**
   `dotnet-ef` tool should match that EF Core version.
 - **Sensitive data logging** (Dev only) shows parameter values in logs/errors: great for debugging, dangerous in production.
 
+### Chunk 2.2: ASP.NET Core Identity
+- **What Identity gives you:** user store (EF tables), password hashing (PBKDF2 with a per-user salt, many iterations;
+  the hash string embeds its own algorithm version so it can be upgraded later), lockout, and normalized (upper-cased)
+  email/username columns for case-insensitive lookups via an index.
+- **`AddIdentityCore` vs `AddIdentity`:** `AddIdentity` also wires up cookie authentication for server-rendered apps.
+  We use JWT bearer tokens, so we take only the core user/password services, plus `SignInManager` for lockout-aware
+  password checks.
+- **SecurityStamp:** a random value that changes when credentials change (password reset etc.); used to invalidate
+  outstanding tokens/cookies.
+- **Password policy:** length (10+) over composition rules, following NIST SP 800-63B.
+- **Lockout:** 5 failures → 15 minutes. Limits online password guessing per account (rate limiting per IP comes later).
+- **`base.OnModelCreating` first:** Identity defines its keys/indexes there; our configurations then override them.
+- **Reviewing generated SQL paid off:** Identity's own index names skipped snake_case, and its email index was **not unique**.
+  App-level "check then insert" has a race condition; a unique index makes the database the final guard.
+- **FK delete behaviour:** users → business is `RESTRICT` (deleting a tenant must be deliberate); Identity's child tables
+  (claims, logins, tokens) `CASCADE` with their user.
+
 ---
 
 ## Part E: Interview Notes
