@@ -188,6 +188,31 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **Gotcha found by testing:** on positional records, use `[Required] string Email`, not `[property: Required]`.
   MVC throws (500) for the property-targeted form.
 
+### Chunk 2.4: Multi-tenancy & integration tests
+- **Tenant source of truth = the signed token.** `HttpTenantContext` reads `business_id` from the validated JWT, never
+  from a route/body/query value that a caller controls. Forging it breaks the signature (tested).
+- **Global query filters** add `WHERE business_id = @tenant` to every query on tenant-owned entities, automatically.
+  The filter references a **property on the DbContext instance**, so EF parameterizes it per query even though the
+  model is built once and cached.
+- **Fail closed:** no tenant → `business_id = NULL` → no rows. A bug that loses the tenant shows "empty", never everyone's data.
+- **Named filters (EF Core 10):** `HasQueryFilter("Tenant", ...)` and `IgnoreQueryFilters(["Tenant"])` switch off
+  exactly that filter. Each bypass needs a justification comment (login is the only one so far).
+- **`ITenantOwned` + expression trees:** one loop gives every future tenant-owned entity (Assistant, Document, ...) the
+  filter. `AppUser` is deliberately excluded: login must find a user before the tenant is known.
+- **Required navigation + filter warning (10622):** users → business is required, and Business is filtered, so joining
+  users to another tenant's business drops those rows. That is the intended isolation; we acknowledged the warning.
+- **What filters don't cover:** raw SQL (`FromSql`), and *writes* (inserts aren't filtered). Stamping/guarding
+  `BusinessId` on save is added with the first tenant-owned entity (Chunk 3.2).
+- **Test pyramid:** fast unit tests (`HttpTenantContext.FromPrincipal`) + integration tests through the real HTTP pipeline.
+- **WebApplicationFactory** hosts the real app in memory; **Testcontainers** starts a throwaway `postgres:18` in Docker,
+  and the real migrations run against it. A fake/in-memory provider wouldn't test SQL, unique indexes or filters faithfully.
+  One container per test run (xUnit v3 *assembly fixture*); tests stay independent with unique emails.
+- **Test the tests:** temporarily replacing the filter with `b => true` made the isolation tests fail, which proves they
+  actually guard the filter.
+- **Tooling notes:** xUnit v3 projects are executables; on the .NET 10 SDK `dotnet test` needs `global.json`
+  `"test": { "runner": "Microsoft.Testing.Platform" }`. .NET 10 makes `Program` visible to tests (no `partial class` needed).
+  `UseSetting` (not `ConfigureAppConfiguration`) for values Program.cs reads during startup.
+
 ---
 
 ## Part E: Interview Notes
@@ -208,6 +233,11 @@ The LLM is a **smart new support employee who knows nothing about your company**
   requests causes concurrency bugs and memory growth. Scoped = one unit of work per request.
 - *"Code-first migrations in production?"* Generate an idempotent SQL script (`migrations script --idempotent`) or a
   migration bundle and run it in deployment, rather than calling `Database.Migrate()` at app startup.
+- *"How do you implement multi-tenancy in EF Core?"* Options: database-per-tenant, schema-per-tenant, or shared tables
+  with a tenant column + global query filters (ours). Tenant comes from the auth token; filters fail closed; bypasses are
+  explicit and reviewed; isolation is covered by tests.
+- *"Why test against a real database?"* Providers differ (SQL translation, constraints, case sensitivity, null semantics).
+  Testcontainers gives a disposable real instance per run.
 - *"Where should a SPA store a JWT?"* See Chunk 2.5 notes: memory (safest, lost on refresh), localStorage
   (survives refresh, readable by XSS), or an httpOnly cookie (not readable by JS, but needs CSRF protection).
 - *"Is a JWT encrypted?"* No, only signed (JWS). Anyone can decode the payload; the signature only proves integrity.

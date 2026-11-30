@@ -1,0 +1,78 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using AiSupport.Api.Data;
+using AiSupport.Api.Features.Auth;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Testcontainers.PostgreSql;
+
+namespace AiSupport.Tests.Infrastructure;
+
+// Runs the REAL API in memory (WebApplicationFactory: no ports, no separate process) against a REAL,
+// throwaway PostgreSQL 18 started in Docker by Testcontainers. Real Postgres matters here: tenant filters,
+// unique indexes and snake_case SQL are exactly what an in-memory fake would NOT test faithfully.
+//
+// One container + one migrated database for the whole test run (assembly fixture, see AssemblyInfo.cs);
+// tests stay independent by using unique emails/businesses instead of resetting the database.
+public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+{
+    // Same major version as the dev database. The image is already in the local Docker cache.
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18").Build();
+
+    public async ValueTask InitializeAsync()
+    {
+        await _postgres.StartAsync();
+
+        // Apply the real migrations, the same ones `dotnet ef database update` runs.
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        // "Testing" environment: no user-secrets, no dev-only logging; everything comes from here.
+        builder.UseEnvironment("Testing");
+
+        // UseSetting (not ConfigureAppConfiguration) because Program.cs reads some values while the
+        // builder is still being configured, before app-configuration callbacks would apply.
+        builder.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString());
+        builder.UseSetting("Jwt:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        builder.UseSetting("RateLimiting:AuthRequestsPerMinute", "10000");
+
+        // Keep test output readable: only warnings and errors from the app.
+        builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware", "Warning");
+    }
+
+    public new async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        await _postgres.DisposeAsync();
+    }
+
+    // ── Helpers ────────────────────────────────────────────────────────────
+
+    public const string Password = "correct horse battery";
+
+    public static string UniqueEmail(string prefix) => $"{prefix}-{Guid.NewGuid():N}@test.example";
+
+    // Registers a new business + owner and returns the auth response (token + user).
+    public async Task<AuthResponse> RegisterAsync(string businessName, string? email = null)
+    {
+        using var client = CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/register",
+            new RegisterRequest(businessName, email ?? UniqueEmail("owner"), Password));
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<AuthResponse>())!;
+    }
+
+    public HttpClient CreateClient(string accessToken)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return client;
+    }
+}

@@ -2,6 +2,7 @@ using AiSupport.Api.Common.Configuration;
 using AiSupport.Api.Common.Errors;
 using AiSupport.Api.Common.Health;
 using AiSupport.Api.Common.OpenApi;
+using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
 using AiSupport.Api.Features.Auth;
@@ -16,6 +17,7 @@ using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
@@ -108,10 +110,19 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 //   • EnableRetryOnFailure: transient errors (DB restarting, network blip) are retried automatically.
 //   • Detailed errors + sensitive data logging only in Development: they can log parameter VALUES
 //     (later: customer messages, emails), which must never reach production logs.
+// Multi-tenancy: which business is this request for? (from the JWT's business_id claim)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
+
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
     options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(maxRetryCount: 3))
-           .UseSnakeCaseNamingConvention();
+           .UseSnakeCaseNamingConvention()
+           // EF warns that Business has a tenant filter but is the REQUIRED end of AppUser → Business, so a
+           // query joining users to businesses drops users whose business is filtered out. That is exactly
+           // the intended isolation (you can't see another tenant's business through its users), so we
+           // acknowledge the warning rather than weaken the filter.
+           .ConfigureWarnings(w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning));
 
     if (builder.Environment.IsDevelopment())
     {

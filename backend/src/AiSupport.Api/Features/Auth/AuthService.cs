@@ -95,7 +95,11 @@ public sealed class AuthService(
         if (!result.Succeeded)
             return new LoginResult(LoginStatus.InvalidCredentials);
 
+        // Tenant filter bypass, justified: login is an anonymous request, so there is no tenant yet and
+        // the filter would hide every business. The user has just proven (by password) that they
+        // belong to user.BusinessId, and we read only that one row.
         var businessName = await db.Businesses
+            .IgnoreQueryFilters([AppDbContext.TenantFilter])
             .Where(b => b.Id == user.BusinessId)
             .Select(b => b.Name)
             .SingleAsync(cancellationToken);

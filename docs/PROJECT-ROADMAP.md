@@ -21,7 +21,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 2.1 EF Core + Npgsql; `AppDbContext`; `Business` entity; first migration (learn migrations)
 - ✅ 2.2 ASP.NET Core Identity with `AppUser` (linked to `BusinessId`); Identity migration
 - ✅ 2.3 Register (creates user + business) and Login endpoints; JWT issuing & validation
-- ⬜ 2.4 Multi-tenancy: `ITenantContext` from JWT claims; EF global query filters; isolation test
+- ✅ 2.4 Multi-tenancy: `ITenantContext` from JWT claims; EF global query filters; isolation test
 - ⬜ 2.5 Frontend auth: login/register pages, `AuthContext`, token handling, protected routes
 
 ## Phase 3: Business & Assistant Management
