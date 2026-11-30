@@ -126,6 +126,24 @@ The LLM is a **smart new support employee who knows nothing about your company**
   `trust` = none). One malformed line makes PostgreSQL reject **every** connection. Always back it up before editing,
   and never leave `trust` enabled.
 
+### Chunk 2.1: EF Core & migrations
+- **ORM in one sentence:** EF Core turns LINQ over C# objects into SQL and rows back into objects. `AppDbContext` is the
+  session: `DbSet<T>` = table, change tracking, and `SaveChangesAsync()` = one transaction for all pending changes.
+- **DbContext lifetime is scoped** (one per HTTP request) and **not thread-safe**. That will matter for background jobs
+  (Phase 5): they must create their own scope/context.
+- **Mapping lives outside the entity** (`IEntityTypeConfiguration<T>`), discovered by `ApplyConfigurationsFromAssembly`.
+- **Migrations** = versioned C# files describing schema changes (`Up` applies, `Down` reverts), plus a model snapshot
+  EF diffs against to generate the next one. `__EFMigrationsHistory` records which ones the database has applied.
+  Commands: `migrations add`, `migrations script` (review SQL first!), `database update`, `database update 0` (revert all).
+  We verified `Down()` by reverting and re-applying.
+- **Always set max lengths** on strings; otherwise PostgreSQL gets unbounded `text`.
+- **snake_case:** PostgreSQL lower-cases unquoted identifiers, so `SELECT * FROM __EFMigrationsHistory` fails
+  (it looks for `__efmigrationshistory`). With snake_case our own tables never need quotes.
+- **Guid v7** (`Guid.CreateVersion7()`): time-ordered, so inserts append to the PK index; still unguessable for URLs.
+- **Version alignment:** Npgsql EF provider 10.0.4 → EF Core 10.0.15; `Microsoft.EntityFrameworkCore.Design` and the
+  `dotnet-ef` tool should match that EF Core version.
+- **Sensitive data logging** (Dev only) shows parameter values in logs/errors: great for debugging, dangerous in production.
+
 ---
 
 ## Part E: Interview Notes
@@ -142,6 +160,10 @@ The LLM is a **smart new support employee who knows nothing about your company**
   embeddings (approximate nearest neighbour). RAG apps usually need both.
 - *"Why shouldn't the app connect as a superuser?"* Least privilege: a leaked connection string or SQL injection
   should only reach the app's own database.
+- *"Why is DbContext scoped and not a singleton?"* It tracks entities and holds a connection; sharing it across
+  requests causes concurrency bugs and memory growth. Scoped = one unit of work per request.
+- *"Code-first migrations in production?"* Generate an idempotent SQL script (`migrations script --idempotent`) or a
+  migration bundle and run it in deployment, rather than calling `Database.Migrate()` at app startup.
 - *"Why IHttpClientFactory?"* Connection pooling and DNS refresh without socket exhaustion, plus central configuration.
 - *"Why cancel fetches on unmount?"* Avoid wasted work, race conditions (an old slow response overwriting
   a newer one), and state updates on unmounted components.

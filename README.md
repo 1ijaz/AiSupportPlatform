@@ -57,6 +57,13 @@ AiSupportPlatform/
    ```powershell
    docker compose up -d      # dashboard: http://localhost:6333/dashboard
    ```
+3. **Database schema** (EF Core migrations; re-run after pulling new migrations):
+   ```powershell
+   cd backend\src\AiSupport.Api
+   dotnet ef database update
+   ```
+   Add a migration after changing entities: `dotnet ef migrations add <Name> --output-dir Data/Migrations`.
+   Preview its SQL: `dotnet ef migrations script`.
 
 ### Backend API
 

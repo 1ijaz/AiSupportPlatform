@@ -28,8 +28,8 @@ backend/
 ├── src/AiSupport.Api/
 │   ├── Program.cs                 # DI registration, middleware pipeline
 │   ├── Common/                    # ✅ Errors/, ✅ Configuration/ (Cors, Qdrant settings), ✅ Health/ (PG + Qdrant checks); tenant context (2.4)
-│   ├── Data/                      # AppDbContext, entity configurations, migrations
-│   ├── Domain/                    # entities: Business, Assistant, Document, Conversation, ...
+│   ├── Data/                      # ✅ AppDbContext, ✅ Configurations/ (IEntityTypeConfiguration), ✅ Migrations/
+│   ├── Domain/                    # entities: ✅ Business; Assistant, Document, Conversation, ...
 │   ├── Features/
 │   │   ├── Diagnostics/           # system info (✅ 1.1); not "System", which would shadow .NET's System namespace
 │   │   ├── Auth/                  # register/login, JWT issuing
@@ -81,6 +81,7 @@ frontend/src/
 | PostgreSQL | Use the **existing native PG 18** service, not Docker | Already installed and running |
 | Qdrant | Docker Compose, single pinned container (v1.20.2), data in a Docker **named volume** | Qdrant needs a POSIX file system; Windows bind mounts can corrupt it. Data is small and rebuildable from documents |
 | DB login | Dedicated non-superuser role `aisupport_app` owning database `aisupport` | Least privilege: leaked app credentials expose one DB, not the server |
+| DB naming & keys | snake_case tables/columns (`EFCore.NamingConventions`); Guid **v7** primary keys generated in the app; `DateTimeOffset` UTC → `timestamptz` | PostgreSQL convention (no quoting); time-ordered, unguessable IDs |
 | Health | `/health/live` (process only) vs `/health` (readiness: PostgreSQL + Qdrant, JSON per check) | Tells you *which* dependency is down; Ollama joins in Phase 4 |
 | Secrets | `dotnet user-secrets` in dev, environment variables otherwise | Never commit secrets |
 

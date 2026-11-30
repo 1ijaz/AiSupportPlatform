@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-11-30 · **Last completed chunk:** 1.4 (Phase 1 done) · **Next chunk:** 2.1
+**Last updated:** 2026-11-30 · **Last completed chunk:** 2.1 · **Next chunk:** 2.2 (awaiting approval)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -18,8 +18,9 @@ _Read this first when starting a fresh Claude Code session._
 
 ## Current implementation status
 Backend and React frontend run and talk to each other. PostgreSQL (`aisupport` DB) and Qdrant are reachable and
-reported by `/health`. No EF Core, auth, or AI yet.
-Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 committed after it.
+reported by `/health`. EF Core is set up with one entity (`Business`) and migration `InitialCreate` applied.
+No auth or AI yet.
+Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`; Chunk 2.1 uncommitted until the user approves a commit.
 
 | Path | Purpose |
 |---|---|
@@ -32,6 +33,10 @@ Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 committed after it.
 | `backend/src/AiSupport.Api/Common/Health/*` | `PostgresHealthCheck` (SELECT 1, 5 s timeout), `QdrantHealthCheck` (GET /readyz via named HttpClient), `HealthResponseWriter` (JSON) |
 | `infra/postgres/create-database.sql`, `setup-database.ps1` | Role `aisupport_app` + DB `aisupport`; random password → user-secrets `ConnectionStrings:Default` |
 | `docker-compose.yml` | Qdrant `v1.20.2` only, named volume `qdrant_data` |
+| `backend/src/AiSupport.Api/Domain/Business.cs` | Tenant entity: Guid v7 `Id`, `Name` (≤200), `CreatedAtUtc` (DateTimeOffset); private setters |
+| `backend/src/AiSupport.Api/Data/AppDbContext.cs` | `DbSet<Business>`; `ApplyConfigurationsFromAssembly` |
+| `backend/src/AiSupport.Api/Data/Configurations/` | Fluent mappings (`BusinessConfiguration`) |
+| `backend/src/AiSupport.Api/Data/Migrations/` | `InitialCreate` → table `businesses` (snake_case) |
 | `backend/src/AiSupport.Api/Features/Diagnostics/SystemController.cs` | `GET /api/system/info`; `GET /api/system/throw` (Dev-only test of error handling) |
 | `backend/src/AiSupport.Api/AiSupport.Api.http` | Ready-made HTTP requests |
 | `backend/src/AiSupport.Api/Properties/launchSettings.json` | Ports: http **5080**, https **7080** |
@@ -44,7 +49,11 @@ Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 committed after it.
 | `frontend/src/pages/HomePage.tsx` | Calls `/api/system/info`; loading/error/success union + AbortController pattern |
 | `docs/*` | Architecture, roadmap, learning notes, this handoff |
 
-Backend packages: `Microsoft.AspNetCore.OpenApi` 10.0.12, `Scalar.AspNetCore` 3.4.0.
+Backend packages: `Microsoft.AspNetCore.OpenApi` 10.0.12, `Scalar.AspNetCore` 3.4.0, `Npgsql` 10.0.4,
+`Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 (→ EF Core 10.0.15), `Microsoft.EntityFrameworkCore.Design` 10.0.15,
+`EFCore.NamingConventions` 10.0.1. Global tool `dotnet-ef` 10.0.15.
+AddDbContext: `UseNpgsql` + `EnableRetryOnFailure(3)` + `UseSnakeCaseNamingConvention`; detailed errors and
+sensitive data logging in Development only (it logs a warning about this at startup, which is expected).
 Frontend: React 19.3, React Router 8.5, Vite 8.4, TypeScript 7.0 (native tsc), oxlint (no ESLint).
 
 Verified: backend build 0 warnings; `/health`, `/api/system/info`, `/openapi/v1.json`, `/scalar` → 200.
@@ -57,7 +66,7 @@ User-secrets: `ConnectionStrings:Default` (set by the setup script). Never print
 fails with a message; wrong DB password → `/health` 503 (28P01).
 
 ## Environment facts (verified 2026-11-30)
-- .NET SDK 10.0.401 (+ 9.0.305); target **net10.0**. `dotnet-ef` 10.0.9 installed globally.
+- .NET SDK 10.0.401 (+ 9.0.305); target **net10.0**. `dotnet-ef` 10.0.15 installed globally (updated from 10.0.9 in 2.1).
 - Node v24.13.1, npm 11.10.0 (we use npm).
 - PostgreSQL **18** running as Windows service `postgresql-x64-18` on port **5435** (PG16/17 also installed).
   `psql` is not on PATH: use `"C:\Program Files\PostgreSQL\18\bin\psql.exe"`. `postgres` password was reset on
@@ -66,13 +75,17 @@ fails with a message; wrong DB password → `/health` 503 (28P01).
 - Ollama: **not installed**.
 - Hardware: i7-10510U 4C/8T, 32 GB RAM, Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 2.1 (EF Core + first migration)
-1. Add `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 (requires Npgsql 10.0.4, already referenced) and
-   `Microsoft.EntityFrameworkCore.Design` (match the EF Core 10 version it pulls in).
-2. `Data/AppDbContext.cs`; `Domain/Business.cs` (Id Guid, Name, CreatedAtUtc); `IEntityTypeConfiguration` for it.
-3. Register with `AddDbContext` using `ConnectionStrings:Default`; snake_case naming optional (decide + explain).
-4. `dotnet ef migrations add InitialCreate`, inspect the generated code and SQL script, `dotnet ef database update`.
-5. Verify the table in psql; explain migrations, `__EFMigrationsHistory`, DbContext lifetime. Update docs.
+2.1 verified: build 0 warnings; migration SQL reviewed; `database update` applied; `\d businesses` in psql as
+`aisupport_app` shows uuid PK, varchar(200), timestamptz; `__EFMigrationsHistory` has `InitialCreate`;
+revert (`database update 0`) and re-apply both work; API starts and `/health` → 200.
+
+## Exact next task: Chunk 2.2 (ASP.NET Core Identity)
+1. Add `Microsoft.AspNetCore.Identity.EntityFrameworkCore` (match EF Core 10.0.15).
+2. `Domain/AppUser : IdentityUser<Guid>` with required `BusinessId` (FK → businesses, restrict delete) + navigation.
+3. `AppDbContext : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>`; call `base.OnModelCreating` FIRST.
+4. `AddIdentityCore<AppUser>()` + roles + `AddEntityFrameworkStores<AppDbContext>()`; password/lockout options; no cookies (JWT comes in 2.3).
+5. Migration `AddIdentity`; review the SQL (snake_case Identity tables), apply, verify. Explain password hashing,
+   security stamp, normalized email/username. Update docs.
 
 ## Known issues / watch-outs
 - `/health` is mapped with `MapHealthChecks`, so it doesn't appear in the OpenAPI doc (expected).

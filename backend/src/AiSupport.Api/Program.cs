@@ -1,9 +1,11 @@
 using AiSupport.Api.Common.Configuration;
 using AiSupport.Api.Common.Errors;
 using AiSupport.Api.Common.Health;
+using AiSupport.Api.Data;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
@@ -89,6 +91,24 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException(
         "Connection string 'ConnectionStrings:Default' is missing. " +
         "Run infra/postgres/setup-database.ps1 once to create the database and store it in user-secrets.");
+
+// EF Core: AppDbContext is registered as SCOPED (one per request) and talks to PostgreSQL via Npgsql.
+//   • UseSnakeCaseNamingConvention: CreatedAtUtc → created_at_utc. PostgreSQL folds unquoted names
+//     to lower case, so PascalCase names would need "quotes" in every hand-written SQL query.
+//   • EnableRetryOnFailure: transient errors (DB restarting, network blip) are retried automatically.
+//   • Detailed errors + sensitive data logging only in Development: they can log parameter VALUES
+//     (later: customer messages, emails), which must never reach production logs.
+builder.Services.AddDbContext<AppDbContext>(options =>
+{
+    options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(maxRetryCount: 3))
+           .UseSnakeCaseNamingConvention();
+
+    if (builder.Environment.IsDevelopment())
+    {
+        options.EnableDetailedErrors()
+               .EnableSensitiveDataLogging();
+    }
+});
 
 builder.Services.AddOptions<QdrantSettings>()
     .Bind(builder.Configuration.GetSection(QdrantSettings.SectionName))

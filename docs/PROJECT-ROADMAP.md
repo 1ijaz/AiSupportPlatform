@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 1 complete (1.4 done). Working on **Chunk 2.1**.
+**Current status:** Chunk 2.1 complete, awaiting approval to start **Chunk 2.2**.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -18,7 +18,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 1.4 Local infrastructure: create app DB/user in native PostgreSQL; `docker-compose.yml` with Qdrant (Docker named volume); `/health` checks both
 
 ## Phase 2: Database Design & Authentication
-- ⬜ 2.1 EF Core + Npgsql; `AppDbContext`; `Business` entity; first migration (learn migrations)
+- ✅ 2.1 EF Core + Npgsql; `AppDbContext`; `Business` entity; first migration (learn migrations)
 - ⬜ 2.2 ASP.NET Core Identity with `AppUser` (linked to `BusinessId`); Identity migration
 - ⬜ 2.3 Register (creates user + business) and Login endpoints; JWT issuing & validation
 - ⬜ 2.4 Multi-tenancy: `ITenantContext` from JWT claims; EF global query filters; isolation test
