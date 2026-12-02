@@ -5,8 +5,11 @@ using AiSupport.Api.Data;
 using AiSupport.Api.Features.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Testcontainers.PostgreSql;
 
 namespace AiSupport.IntegrationTests.Infrastructure;
@@ -45,7 +48,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // Keep test output readable: only warnings and errors from the app.
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
         builder.UseSetting("Logging:LogLevel:Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware", "Warning");
+
+        // No real AI in integration tests: replace the whole IChatClient pipeline with a fast, deterministic fake.
+        // (Point Ollama at a closed port too, so nothing accidentally reaches a locally running Ollama.)
+        builder.UseSetting("Ai:OllamaEndpoint", "http://127.0.0.1:1");
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IChatClient>();
+            services.AddSingleton<IChatClient>(FakeChat);
+        });
     }
+
+    public FakeChatClient FakeChat { get; } = new();
 
     public new async ValueTask DisposeAsync()
     {

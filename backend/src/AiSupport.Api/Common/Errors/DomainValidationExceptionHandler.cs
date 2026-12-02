@@ -21,15 +21,11 @@ public sealed class DomainValidationExceptionHandler(IProblemDetailsService prob
 
         // Bad input, not a server fault: no error log, and the message is safe to show (we wrote it).
         httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
-        return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = httpContext,
-            ProblemDetails = new ValidationProblemDetails(
-                new Dictionary<string, string[]> { [validation.Field] = [validation.Message] })
+        return await ProblemDetailsResponses.WriteAsync(problemDetailsService, httpContext,
+            new ValidationProblemDetails(new Dictionary<string, string[]> { [validation.Field] = [validation.Message] })
             {
                 Status = StatusCodes.Status400BadRequest,
             },
-            Exception = exception,
-        });
+            exception);
     }
 }

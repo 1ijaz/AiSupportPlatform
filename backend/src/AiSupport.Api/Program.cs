@@ -1,3 +1,4 @@
+using AiSupport.Api.AI;
 using AiSupport.Api.Common.Configuration;
 using AiSupport.Api.Common.Errors;
 using AiSupport.Api.Common.Health;
@@ -8,6 +9,7 @@ using AiSupport.Api.Domain;
 using AiSupport.Api.Features.Assistants;
 using AiSupport.Api.Features.Auth;
 using AiSupport.Api.Features.Businesses;
+using AiSupport.Api.Features.Chat;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -71,6 +73,7 @@ builder.Services.AddProblemDetails(options =>
 });
 // Handlers are tried in registration order: specific ones first, the catch-all last.
 builder.Services.AddExceptionHandler<DomainValidationExceptionHandler>();   // entity validation → 400
+builder.Services.AddExceptionHandler<AiUnavailableExceptionHandler>();      // AI down/slow/missing model → 503
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();             // everything else → 500
 
 // ── Typed configuration (options pattern) + CORS ────────────────────────────
@@ -174,6 +177,7 @@ builder.Services.AddSingleton<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IAssistantService, AssistantService>();
+builder.Services.AddScoped<IAssistantChatService, AssistantChatService>();
 
 // AUTHENTICATION = "who are you?" The JwtBearer handler reads "Authorization: Bearer <token>",
 // checks the signature, issuer, audience and expiry, and turns the claims into HttpContext.User.
@@ -251,7 +255,13 @@ builder.Services.AddHealthChecks()
         // The very first connection after startup is slower (.NET JIT + Npgsql warm-up);
         // on this 4-core laptop it was measured at ~3 s, so 5 s avoids false "Unhealthy" results.
         timeout: TimeSpan.FromSeconds(5)))
-    .AddCheck<QdrantHealthCheck>("qdrant", tags: ["ready"]);
+    .AddCheck<QdrantHealthCheck>("qdrant", tags: ["ready"])
+    // Degraded, not Unhealthy: without AI the rest of the app still works. Short timeout: it's a quick list call.
+    .AddCheck<OllamaHealthCheck>("ollama", failureStatus: HealthStatus.Degraded, tags: ["ready"],
+        timeout: TimeSpan.FromSeconds(3));
+
+// ── AI (Microsoft.Extensions.AI IChatClient backed by Ollama) ───────────────
+builder.Services.AddAiServices(builder.Configuration);
 
 var app = builder.Build();
 

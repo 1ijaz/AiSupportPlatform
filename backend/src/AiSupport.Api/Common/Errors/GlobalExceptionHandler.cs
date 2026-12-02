@@ -49,11 +49,6 @@ public sealed class GlobalExceptionHandler(
 
         // IProblemDetailsService writes the JSON and applies our global customisations
         // (e.g. adding "traceId", which links this response to the log entry above).
-        return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = httpContext,
-            ProblemDetails = problem,
-            Exception = exception,
-        });
+        return await ProblemDetailsResponses.WriteAsync(problemDetailsService, httpContext, problem, exception);
     }
 }
