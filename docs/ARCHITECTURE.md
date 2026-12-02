@@ -36,16 +36,16 @@ backend/
 │   │   ├── Businesses/            # ✅ GET/PUT /api/business (own business)
 │   │   ├── Assistants/            # ✅ CRUD /api/assistants
 │   │   ├── KnowledgeBase/         # upload, extraction, chunking, ingestion job
-│   │   ├── Chat/                  # admin playground + public customer chat
+│   │   ├── Chat/                  # ✅ playground (JSON + SSE streaming); public customer chat (Phase 7)
 │   │   ├── Conversations/
 │   │   ├── Tools/                 # AI function-calling tools (Phase 9)
 │   │   ├── Agents/                # Agent Framework (Phase 10)
 │   │   └── Analytics/
-│   └── AI/                        # AI plumbing, provider-agnostic
-│       ├── AiServiceRegistration.cs   # the ONLY place that knows "Ollama"
+│   └── AI/                        # ✅ AI plumbing, provider-agnostic: settings, error-translating IChatClient middleware, Ollama health check
+│       ├── AiServiceRegistration.cs   # ✅ the ONLY place that creates the Ollama client
 │       ├── Retrieval/             # RAG: embed query → search Qdrant → build context
 │       ├── VectorStore/           # Qdrant wrapper
-│       └── Prompts/               # system prompt templates
+│       └── Prompts/               # ✅ SystemPromptBuilder (identity, delimited business rules, platform rules)
 └── tests/
     ├── AiSupport.UnitTests/       # ✅ xUnit v3: entities, services with fakes (no Docker/DB)
     └── AiSupport.IntegrationTests/ # ✅ xUnit v3: WebApplicationFactory + Testcontainers postgres:18

@@ -50,10 +50,11 @@ export function configureAuth(options: { getAccessToken: () => string | null; on
   onUnauthorized = options.onUnauthorized
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+// Sends a request and turns every failure into ApiError. Shared by JSON calls and the SSE stream.
+async function send(path: string, init: RequestInit = {}, accept = 'application/json'): Promise<Response> {
   const token = getAccessToken()
   const headers = new Headers(init.headers)
-  headers.set('Accept', 'application/json')
+  headers.set('Accept', accept)
   if (init.body !== undefined) headers.set('Content-Type', 'application/json')
   // "Bearer <token>" is how the JwtBearer middleware on the server finds the token.
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -88,9 +89,58 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(message, response.status, fieldErrors)
   }
 
+  return response
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await send(path, init)
   // 204 No Content (e.g. after DELETE) has no body to parse.
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
+}
+
+/**
+ * POSTs JSON and reads the response as SERVER-SENT EVENTS, yielding each event's parsed JSON payload
+ * as soon as it arrives. (The browser's EventSource can't do this: it only supports GET, without a body
+ * or an Authorization header.)
+ *
+ * SSE wire format: events are separated by a blank line; each has one or more "data: ..." lines.
+ * Network chunks don't respect event boundaries, so we buffer and only parse complete events.
+ * Errors BEFORE the stream starts (404, 503...) throw ApiError like any other call.
+ */
+async function* postStream<TEvent>(path: string, body: unknown, signal?: AbortSignal): AsyncGenerator<TEvent> {
+  // Accept BOTH: the event stream on success, ProblemDetails JSON when it fails before streaming (404, 503).
+  const response = await send(
+    path,
+    { method: 'POST', body: JSON.stringify(body), signal },
+    'text/event-stream, application/problem+json',
+  )
+  if (!response.body) throw new ApiError('The server returned an empty stream.', response.status)
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += value.replaceAll('\r\n', '\n')
+
+      let boundary: number
+      while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+        const rawEvent = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
+        const data = rawEvent
+          .split('\n')
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trimStart())
+          .join('\n')
+        if (data) yield JSON.parse(data) as TEvent
+      }
+    }
+  } finally {
+    // Runs on normal end, on error, and when the consumer stops early (e.g. the user pressed Stop).
+    reader.releaseLock()
+  }
 }
 
 // Server field names are PascalCase ("Email"); our form fields are camelCase ("email").
@@ -107,4 +157,5 @@ export const httpClient = {
   put: <T>(path: string, body: unknown, signal?: AbortSignal) =>
     request<T>(path, { method: 'PUT', body: JSON.stringify(body), signal }),
   delete: (path: string, signal?: AbortSignal) => request<void>(path, { method: 'DELETE', signal }),
+  postStream,
 }

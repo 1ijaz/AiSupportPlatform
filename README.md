@@ -43,7 +43,7 @@ AiSupportPlatform/
 | dotnet-ef | ✅ 10.0.9 (global tool) |
 | PostgreSQL | ✅ 18 running as a Windows service (`psql` not on PATH) |
 | Docker Desktop | ✅ 27.5.1 + Compose v2 (needed for Qdrant) |
-| Ollama | ❌ Not installed yet (Phase 4.1) |
+| Ollama | ✅ 0.40.19, installed to `D:\Ollama\app`, models in `D:\Ollama\models` (CPU inference) |
 
 ## Installation & Running
 
@@ -74,6 +74,19 @@ AiSupportPlatform/
    dotnet user-secrets set "Jwt:SigningKey" ([Convert]::ToBase64String($b))
    ```
    Changing the key signs everyone out (old tokens no longer verify).
+5. **Ollama** (local AI runtime). C: is nearly full, so both the program and the models live on D:.
+   **Set `OLLAMA_MODELS` before pulling any model**, otherwise models go to `C:\Users\<you>\.ollama`:
+   ```powershell
+   [Environment]::SetEnvironmentVariable('OLLAMA_MODELS', 'D:\Ollama\models', 'User')
+   # Install (Inno Setup installer from github.com/ollama/ollama/releases) into D:
+   .\OllamaSetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Ollama\app
+   # Quit and restart "Ollama" from the tray if it was already running, so it sees OLLAMA_MODELS.
+   ollama pull qwen3.5:2b-q4_K_M        # the default chat model (Ai:ChatModel in appsettings.json)
+   ollama run qwen3.5:2b-q4_K_M "Say hello in one sentence."
+   ```
+   Check: http://localhost:11434/api/version answers, and `/health` shows `ollama: Healthy`.
+   Ollama's log (`%LOCALAPPDATA%\Ollama\server.log`) prints the `OLLAMA_MODELS` path it uses.
+   Compare models on this machine: `node tools/benchmark-models.mjs <model> <model>` (speed + answer quality).
 
 ### Backend API
 
@@ -85,7 +98,7 @@ dotnet run --project src/AiSupport.Api --launch-profile http
 
 | URL | What it is |
 |---|---|
-| http://localhost:5080/health | Readiness: JSON status of PostgreSQL + Qdrant (200 / 503) |
+| http://localhost:5080/health | Readiness: JSON status of PostgreSQL, Qdrant, Ollama (200 Healthy/Degraded, 503 Unhealthy) |
 | http://localhost:5080/health/live | Liveness: is the process up? (no dependency checks) |
 | http://localhost:5080/api/system/info | Sample JSON endpoint |
 | http://localhost:5080/scalar | Interactive API explorer (Development only) |
@@ -142,4 +155,7 @@ Open http://localhost:5173: you're sent to **Sign in**; use **Register** to crea
 The token is kept in localStorage (see LEARNING-NOTES, Chunk 2.5, for the trade-off) and you're signed out
 automatically when it expires or the API rejects it.
 
-_AI (Ollama) setup instructions will be added in Phase 4._
+**Test an assistant with real AI:** Assistants → open one → **Test in playground**. Replies stream in token by token;
+**Stop** cancels generation. Needs Ollama running with the configured model (`Ai:ChatModel`); otherwise the chat shows
+"AI service unavailable" and `/health` reports `ollama: Degraded`. On this CPU expect a first reply after ~4–7 s (the first
+request after a while also loads the model, ~45 s the very first time).

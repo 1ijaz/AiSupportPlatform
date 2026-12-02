@@ -95,6 +95,54 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .page-header.start { justify-content: flex-start; }
+.header-action { margin-left: auto; }
+
+/* Playground chat */
+.playground { max-width: 760px; }
+.chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  height: 55vh;
+  min-height: 320px;
+  overflow-y: auto;
+}
+.bubble {
+  max-width: 85%;
+  padding: 0.55rem 0.85rem;
+  border-radius: 12px;
+  white-space: pre-wrap;      /* keep the model's line breaks */
+  overflow-wrap: anywhere;
+}
+.bubble-assistant { align-self: flex-start; background: var(--bg); border: 1px solid var(--border); }
+.bubble-user { align-self: flex-end; background: var(--accent); color: #fff; }
+.bubble-error { border-color: var(--error-text); }
+.bubble-meta { margin-top: 0.3rem; font-size: 0.75em; color: var(--muted); }
+.bubble-error .bubble-meta { color: var(--error-text); }
+.typing { color: var(--muted); font-style: italic; }
+.cursor {
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--muted);
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+.chat-input { display: flex; gap: 0.6rem; margin-top: 0.75rem; align-items: flex-end; }
+.chat-input textarea {
+  flex: 1;
+  font: inherit;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  resize: vertical;
+}
+.chat-input textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.link-button { border: none; background: none; padding: 0.4rem 0; color: var(--accent); text-decoration: underline; }
 
 a.button {
   display: inline-block;

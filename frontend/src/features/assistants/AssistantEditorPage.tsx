@@ -122,6 +122,11 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
       <div className="page-header start">
         <h1>{isNew ? 'New assistant' : loaded!.name}</h1>
         {!isNew && <StatusBadge active={loaded!.isActive} />}
+        {!isNew && (
+          <Link className="button header-action" to={`/assistants/${id}/playground`}>
+            Test in playground
+          </Link>
+        )}
       </div>
 
       <form className="card form" onSubmit={handleSubmit} noValidate>

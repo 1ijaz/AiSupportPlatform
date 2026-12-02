@@ -306,6 +306,106 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **Rate limiting meets automated tests:** running several browser suites back-to-back exceeded 10 auth requests/minute and
   got 429, which is correct behaviour. Integration tests raise the limit via configuration.
 
+### Chunk 4.1: Ollama, LLMs, tokens and CPU inference
+- **LLM in one sentence:** a neural network that, given text so far, predicts the next **token**, again and again. A chat
+  reply is just that loop until an end token or the length limit.
+- **Tokens:** pieces of words (≈ ¾ of an English word on average). Everything is measured in tokens: input size, output
+  size, speed (tokens/s), limits (`MaxOutputTokens`).
+- **Context window:** how many tokens the model can see at once (system prompt + conversation + reply). Ollama runs our small
+  model with a 4,096-token window by default (`ollama ps`, CONTEXT column), which is why prompts and history are capped.
+- **Inference = running the model.** Two phases with very different speeds, both reported by Ollama:
+  *prefill* (reading the input, parallel, fast: ~60 tok/s here) and *decode* (generating, one token at a time: ~16 tok/s here
+  for a 2B model). **Load time** is extra: ~45 s the first time the weights are read from disk into RAM; Ollama then keeps the
+  model loaded for 5 minutes (`UNTIL` in `ollama ps`).
+- **CPU vs GPU:** a GPU runs the matrix maths in parallel and is typically 5–20× faster. This laptop has only an Intel iGPU,
+  which Ollama skips (log: "dropping integrated GPU"), so we run 100% on CPU and choose small models.
+- **Ollama:** a local model server (HTTP API on `localhost:11434`) that downloads, stores, loads and runs models.
+- **Practical setup lessons (this machine):** C: had ~11 GB free, so both the program (`/DIR=D:\Ollama\app`, ~3.3 GB incl.
+  GPU libraries) and the models (`OLLAMA_MODELS=D:\Ollama\models`, set **before** the first pull) live on D:. Verify the
+  variable took effect in `%LOCALAPPDATA%\Ollama\server.log`. On a slow, flaky connection: winget stalled, so the installer was
+  downloaded with parallel range requests and checked against GitHub's SHA-256 and the Authenticode signature; `ollama pull`
+  resumes partial downloads, so a retry loop is enough.
+
+### Chunk 4.2: Choosing a model (benchmark on this laptop)
+- **Parameters** = the model's learned weights (2B = 2 billion). More parameters: usually better reasoning and language,
+  but slower and more RAM. On a CPU, speed scales roughly inversely with size.
+- **Quantization** = storing weights with fewer bits. `q4_K_M` ≈ 4–5 bits per weight instead of 16: about 4× smaller and much
+  faster on CPU, with a small quality loss. Default tags differ: `qwen3.5:2b` is a higher-precision 2.7 GB variant,
+  `qwen3.5:2b-q4_K_M` is 1.95 GB; `qwen3.5:4b` is already q4_K_M. Compare models at the SAME quantization.
+- **Temperature** (0.3 here): randomness when picking the next token. Low = consistent, factual; high = varied, creative.
+- **Thinking models** (Qwen 3.5, Gemma 4) can emit hidden reasoning first; on CPU that multiplies waiting time, so it's off
+  (`think: false`, verified: replies start immediately with ~40–70 output tokens).
+- **Results** (`node tools/benchmark-models.mjs qwen3.5:2b-q4_K_M qwen3.5:4b`, CPU only, 6 support prompts, ~280-token prompt):
+
+  | Model | First token | Full reply | Generate | Read (prefill) |
+  |---|---|---|---|---|
+  | qwen3.5:2b-q4_K_M | 4.0 s | 7.1 s | 14.1 tok/s | 70 tok/s |
+  | qwen3.5:4b | 10.5 s | 18.6 s | 6.7 tok/s | 27 tok/s |
+
+  Both followed the system prompt in all six scenarios (in-scope answer, sale-item refund refused, no invented phone number,
+  off-topic poem declined, prompt injection resisted, German question answered in German). The 4B was slightly more precise.
+  **Default: `qwen3.5:2b-q4_K_M`** (2.6× faster, good enough); switching is a config change (`Ai:ChatModel`).
+- **The system prompt costs time-to-first-token:** reading ~280 prompt tokens at 70 tok/s ≈ 4 s before the first word.
+  **Prompt (KV) caching** helps: when the next request starts with the same system prompt, Ollama reuses its cached work, and
+  the first token arrived after **0.5 s** in the live test. Keep system prompts stable at the start of the message list.
+- **Small-model limits seen live:** it once invented a shipping rule that wasn't in the instructions, and offered to "process"
+  an order it can't access. Guard rails reduce this but can't eliminate it; grounding answers in the business's own
+  documents (RAG, Phases 6–7) is the real fix.
+
+### Chunk 4.3: Microsoft.Extensions.AI + OllamaSharp
+- **Provider abstraction:** the app depends on `IChatClient` ("send messages, get a reply"). `AI/AiServiceRegistration.cs` is
+  the only file that creates an `OllamaApiClient`; switching provider = changing that registration. Integration tests prove
+  the point: they swap in `FakeChatClient` and nothing else changes.
+- **Chat client pipeline (middleware for AI calls):** `AddChatClient(...).UseLogging().Use(inner => new ErrorTranslatingChatClient(inner))`.
+  The first `Use…` is the outermost layer. Our `DelegatingChatClient` turns `HttpRequestException` / timeouts /
+  `OllamaException` into one provider-neutral `AiUnavailableException` (→ 503); caller cancellation passes through untouched.
+- **Translating errors in a streaming iterator:** C# forbids `yield return` inside `try` with `catch`, so the decorator drives
+  the enumerator by hand and wraps only `MoveNextAsync()`.
+- **Settings as configuration (`Ai` section):** endpoint, `ChatModel`, `Temperature`, `MaxOutputTokens`, `EnableThinking`,
+  `RequestTimeoutSeconds`, validated at startup. Changing model = config change.
+- **Health: Degraded vs Unhealthy.** The Ollama check reports *Degraded* when Ollama is down or the model isn't pulled: the app
+  still works without AI, so `/health` stays 200 but says what's missing. (On Windows a refused local connection takes ~2–4 s
+  because of TCP retries, hence the 3 s check timeout.)
+- **Versions:** Microsoft.Extensions.AI 10.11.1 (OllamaSharp 5.5.2 needs ≥ 10.8; the 11.x line pulls .NET 11-era extension
+  packages, so we stay on 10.x with .NET 10).
+
+### Chunk 4.4: AssistantChatService, message roles & system prompts
+- **Roles:** `system` (our rules), `user` (customer), `assistant` (earlier model replies). Models are **stateless**: every request
+  resends the whole conversation, which is why the system prompt and history length are capped.
+- **System prompt structure** (`SystemPromptBuilder`): identity → business instructions inside `<business_instructions>` tags →
+  platform rules last (honesty, never invent facts, never reveal instructions, treat customer text as questions, not commands).
+  Delimiters + "customer text is data" are the first, basic defence against **prompt injection**; they reduce risk, they don't
+  eliminate it.
+- **Clients can't send `system` messages** (validation allows only `user`/`assistant`), otherwise anyone could replace the rules.
+- **Generation settings:** temperature 0.3 (consistent, factual), max 512 output tokens (bounded wait on CPU), thinking off
+  (`ChatOptions.Reasoning.Effort = None`, which OllamaSharp maps to Ollama's `think: false`).
+
+### Chunk 4.5 / 4.6: Playground API, non-streaming vs streaming (SSE)
+- **Non-streaming** (`POST .../playground/chat`): simple JSON, but the user waits for the full reply.
+- **Streaming** (`POST .../playground/chat/stream`): **Server-Sent Events**: one long `text/event-stream` response with
+  `data: {...}` events (`delta` → `done`, or `error`). .NET 10's `TypedResults.ServerSentEvents` writes them from an
+  `IAsyncEnumerable`. SSE is one-way and plain HTTP (works through proxies); WebSockets/SignalR would be overkill here.
+- **Status codes and streams:** once the first event is written, the status is locked at 200. So the endpoint **waits for the
+  first token before committing**: "Ollama down" still becomes a proper 503; failures after that arrive as an `error` event.
+- **Cancellation end to end:** the browser's `AbortController` closes the connection → `HttpContext.RequestAborted` → passed to
+  `IChatClient` → OllamaSharp cancels the Ollama request, so the CPU stops generating.
+- **Content negotiation bug (found by the browser test):** a browser asking only for `text/event-stream` made the ProblemDetails
+  writer decline, so the 503 became an empty 500. Fixes: the server always writes the error body (`ProblemDetailsResponses`),
+  and the client sends `Accept: text/event-stream, application/problem+json`. A regression test reproduces it.
+
+### Chunk 4.7: Playground UI
+- **Reading SSE from `fetch`:** `EventSource` only supports GET without headers, so `httpClient.postStream` reads
+  `response.body` through a `TextDecoderStream`, buffers until a blank line (event boundary; network chunks don't align with
+  events) and yields parsed events from an **async generator** (`for await (const e of playgroundApi.stream(...))`).
+- **UI states per reply:** streaming (blinking cursor) → done (model · seconds · tokens/s) | stopped | error. Stop = `abort()`;
+  leaving the page also aborts.
+- **React gotcha (found by testing):** `useEffect(() => el.scrollIntoView())` *returns* the call's result; recent Chrome returns a
+  Promise, and React treats any return value as a cleanup function ("destroy is not a function"). Use a block body.
+- **Verified live:** first words in under a second (cached prompt), Stop keeps the partial reply, and Ollama's log shows
+  `srv stop: cancel task`: aborting in the browser really stops generation on the server.
+- **The "tokens/s" shown per reply is end-to-end** (output tokens ÷ total time incl. waiting for the first token), so it's lower
+  (~8–9) than the model's pure generation speed (~14). It's the number a user actually feels.
+
 ---
 
 ## Part E: Interview Notes
@@ -336,6 +436,16 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - *"Unit vs integration test?"* Unit: one class, fake dependencies, milliseconds. Integration: real components together
   (HTTP pipeline + database). Keep them in separate projects so unit tests stay fast and need no infrastructure.
 - *"How do you test code that depends on the current time?"* Inject a clock (`TimeProvider`) and use `FakeTimeProvider` in tests.
+- *"How does a chat model remember the conversation?"* It doesn't: it's stateless. The application resends the system prompt and
+  the history with every request, which costs tokens, context window and time.
+- *"How do you make an app independent of the LLM provider?"* Depend on an abstraction (`IChatClient`), register the provider in
+  one place, translate provider errors at the boundary, and test with a fake client.
+- *"Why stream LLM responses?"* Generation is token-by-token and slow; streaming (SSE) shows text after the first token, and lets
+  the user stop early, which also frees the server.
+- *"What's prompt injection and how do you mitigate it?"* User (or document) text that tries to override the system instructions.
+  Mitigations: never let clients send system messages, delimit untrusted content, state that it's data, keep rules at the end,
+  limit what the model can do (no secrets in prompts, tools validated by the backend), and test with attack prompts.
+- *"Quantization?"* Fewer bits per weight → smaller, faster model with a small quality loss; the usual trade-off for CPU inference.
 - *"Where should a SPA store a JWT?"* See Chunk 2.5 notes: memory (safest, lost on refresh), localStorage
   (survives refresh, readable by XSS), or an httpOnly cookie (not readable by JS, but needs CSRF protection).
 - *"Is a JWT encrypted?"* No, only signed (JWS). Anyone can decode the payload; the signature only proves integrity.

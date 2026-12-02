@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 3 complete (3.1–3.4), awaiting approval to start **Chunk 4.1** (Ollama).
+**Current status:** Phase 4 complete (4.1–4.7): local AI chat with streaming works. Awaiting approval to start **Chunk 5.1**.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -31,13 +31,13 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 3.4 Input validation + first xUnit unit tests for services
 
 ## Phase 4: Ollama Integration & First AI Chat
-- ⬜ 4.1 Install Ollama; set `OLLAMA_MODELS` to D:; CLI smoke test. *Concepts: LLM, tokens, context window, inference*
-- ⬜ 4.2 Pull & benchmark 2 small chat models on this CPU; choose default. *Concepts: parameters, quantization, temperature*
-- ⬜ 4.3 Add Microsoft.Extensions.AI + OllamaSharp; register `IChatClient` from config. *Concept: provider abstraction*
-- ⬜ 4.4 `AssistantChatService`: builds system + user messages from assistant config. *Concept: message roles, system prompts*
-- ⬜ 4.5 Non-streaming chat API for the admin "test my assistant" playground
-- ⬜ 4.6 Streaming via Server-Sent Events. *Concept: token streaming*
-- ⬜ 4.7 React playground chat UI consuming the stream; "AI unavailable" error handling; end-to-end test
+- ✅ 4.1 Install Ollama; set `OLLAMA_MODELS` to D:; CLI smoke test. *Concepts: LLM, tokens, context window, inference*
+- ✅ 4.2 Pull & benchmark 2 small chat models on this CPU; choose default. *Concepts: parameters, quantization, temperature*
+- ✅ 4.3 Add Microsoft.Extensions.AI + OllamaSharp; register `IChatClient` from config. *Concept: provider abstraction*
+- ✅ 4.4 `AssistantChatService`: builds system + user messages from assistant config. *Concept: message roles, system prompts*
+- ✅ 4.5 Non-streaming chat API for the admin "test my assistant" playground
+- ✅ 4.6 Streaming via Server-Sent Events. *Concept: token streaming*
+- ✅ 4.7 React playground chat UI consuming the stream; "AI unavailable" error handling; end-to-end test
 
 ## Phase 5: Document Upload & Text Extraction
 - ⬜ 5.1 `Document` entity + local file storage + upload API with validation (type, size, magic bytes)
