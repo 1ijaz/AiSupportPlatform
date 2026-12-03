@@ -56,6 +56,19 @@ public sealed class QdrantVectorStore(
             p.Score)).ToList();
     }
 
+    public async Task ReplaceDocumentAsync(Guid documentId, IReadOnlyList<ChunkVector> chunks, CancellationToken cancellationToken)
+    {
+        if (chunks.Any(c => c.DocumentId != documentId))
+            throw new ArgumentException("Every chunk must belong to the document being replaced.", nameof(chunks));
+
+        await UpsertAsync(chunks, cancellationToken);
+
+        var stale = TenantFilter() & MatchKeyword(VectorPayload.DocumentId, documentId.ToString());
+        if (chunks.Count > 0)
+            stale &= !HasId(chunks.Select(c => c.ChunkId).ToList());   // everything of this document except the new points
+        await DeleteAsync(stale, cancellationToken);
+    }
+
     public Task DeleteDocumentAsync(Guid documentId, CancellationToken cancellationToken) =>
         DeleteAsync(TenantFilter() & MatchKeyword(VectorPayload.DocumentId, documentId.ToString()), cancellationToken);
 

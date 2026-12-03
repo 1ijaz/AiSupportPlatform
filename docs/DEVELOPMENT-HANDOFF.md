@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-03 · **Last completed chunk:** 6.3 · **Next chunk:** 6.4 (Phase 6 approved as a whole)
+**Last updated:** 2026-12-03 · **Last completed chunk:** 6.4 · **Next chunk:** 6.5 (Phase 6 approved as a whole)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -49,12 +49,13 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: on
 | `Domain/DomainText.cs`, `DomainValidationException.cs` | Trim-then-validate helpers; exception carries the request field name |
 | `Data/AppDbContext.cs` | `IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>`; named `"Tenant"` query filter on `Business` and every `ITenantOwned`; `SaveChanges` overrides run `ApplyTenantRules()` (stamp BusinessId on insert; throw on no tenant / other tenant / moved row) |
 | `Data/Configurations/` | `BusinessConfiguration`, `AssistantConfiguration`, `IdentityConfigurations` (tables `users`, `roles`, ...; unique `ix_users_normalized_email`) |
-| `Data/Migrations/` | `InitialCreate`, `AddIdentity`, `AddAssistants`, `AddDocuments` (all applied to the dev DB). Hangfire creates its own `hangfire` schema at startup (not an EF migration) |
+| `Domain/DocumentChunk.cs` | `ITenantOwned`; table `document_chunks` (id = Qdrant point id, `document_id` FK cascade, `chunk_index`, `start_offset`, `text`; unique (document_id, chunk_index)). `Document.ChunkCount` (null unless Ready) |
+| `Data/Migrations/` | `InitialCreate`, `AddIdentity`, `AddAssistants`, `AddDocuments`, `AddDocumentChunks` (all applied to the dev DB). Hangfire creates its own `hangfire` schema at startup (not an EF migration) |
 | `Features/Auth/` | `AuthController` (register, login, me), `AuthService`, `JwtTokenService`, `AuthContracts` (DTOs) |
 | `Features/Businesses/` | `GET/PUT /api/business` (own business via filter; no id in URL) |
 | `Features/Assistants/` | `/api/assistants` list/get/create (201 + Location)/update (PUT)/delete (204, `ExecuteDeleteAsync`); other tenants' ids → 404 |
 | `Features/Chat/` | `AssistantChatService` (system prompt + history → `IChatClient`); `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
-| `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Chunking/` (`TextChunker` + `ChunkingSettings` from `Ai:Chunking`: 1,200 chars, 200 overlap, paragraph → line → sentence → word boundaries, `TextChunk(Index, StartOffset, Text)`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`, status lifecycle; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
+| `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Chunking/` (`TextChunker` + `ChunkingSettings` from `Ai:Chunking`: 1,200 chars, 200 overlap, paragraph → line → sentence → word boundaries, `TextChunk(Index, StartOffset, Text)`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`: extract → chunk → embed → `IVectorStore.ReplaceDocumentAsync` → one PostgreSQL transaction (text, chunk rows, Ready) via the execution strategy; any failure removes the document's vectors and chunk rows; `AiUnavailableException` → "…Press Retry"; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
 | `Features/Diagnostics/SystemController.cs` | `GET /api/system/info`; `GET /api/system/throw` (Dev only). `[AllowAnonymous]` |
 | `AI/VectorStore/` | `IVectorStore` (upsert, search with assistant/limit/min score, delete by document/assistant, count) + `QdrantVectorStore` (scoped; business from `ITenantContext` stamped on points and in every filter; no tenant → `TenantViolationException`; gRPC Unavailable → `AiUnavailableException`); `QdrantCollectionInitializer` (singleton, lazy: collection `Qdrant:CollectionName` = `document_chunks`, size `Ai:EmbeddingDimensions`, cosine, UUID payload indexes `business_id` (is_tenant), `assistant_id`, `document_id`; size mismatch → clear error); `VectorPayload` field names. `QdrantClient` singleton (gRPC port) |
 | `Features/Diagnostics/SimilarityController.cs` | `POST /api/diagnostics/similarity` (signed in): query + ≤ 10 texts → ranked cosine similarities with the real embedding model |
@@ -151,13 +152,14 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 6.4 (full ingestion job)
-Extend `DocumentProcessingJob`: extract → normalise → **chunk** (`TextChunker`) → **embed** (`ITextEmbedder.EmbedDocumentsAsync`)
-→ **upsert** (`IVectorStore`) → Ready. Store chunk rows in PostgreSQL (new `DocumentChunk` entity: id = Qdrant point id,
-`ITenantOwned`, document FK cascade, index, start offset, text; migration). Reprocessing replaces chunks and vectors (delete by
-document first). Show the chunk count in the API/UI. Integration tests: fake embedder + real Qdrant container (ApiFactory
-already starts both; `api.CreateTenantScope(businessId)` gives a tenant-scoped DI scope). Then 6.5: delete document/assistant
-→ delete vectors; semantic search debug endpoint + UI.
+## Exact next task: Chunk 6.5 (delete vectors + semantic search)
+1. Deleting a document (`DocumentService.DeleteAsync`) and an assistant (`AssistantService.DeleteAsync`) also deletes their vectors
+   (`IVectorStore.DeleteDocumentAsync` / `DeleteAssistantAsync`), best effort after the database delete (log on failure).
+2. Semantic search debug endpoint: `POST /api/assistants/{id}/knowledge/search` {query, limit} → embed query (`EmbedQueryAsync`) →
+   `IVectorStore.SearchAsync` (assistant filter) → load chunk rows by id from PostgreSQL (tenant filter again; drop hits without a
+   row) → results with score, document file name, chunk index and text.
+3. UI: a "Test search" box on the Knowledge base page showing ranked chunks with scores.
+Then Phase 6 is done: update docs, clean the dev DB (test users `ingest-*`, `sim-*`) and Qdrant points.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).

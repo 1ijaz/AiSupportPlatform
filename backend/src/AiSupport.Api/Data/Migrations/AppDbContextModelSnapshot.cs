@@ -220,6 +220,10 @@ namespace AiSupport.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("character_count");
 
+                    b.Property<int?>("ChunkCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("chunk_count");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
@@ -275,6 +279,46 @@ namespace AiSupport.Api.Data.Migrations
                         .HasDatabaseName("ix_documents_assistant_id_created_at_utc");
 
                     b.ToTable("documents", (string)null);
+                });
+
+            modelBuilder.Entity("AiSupport.Api.Domain.DocumentChunk", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<int>("Index")
+                        .HasColumnType("integer")
+                        .HasColumnName("chunk_index");
+
+                    b.Property<int>("StartOffset")
+                        .HasColumnType("integer")
+                        .HasColumnName("start_offset");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_document_chunks");
+
+                    b.HasIndex("BusinessId")
+                        .HasDatabaseName("ix_document_chunks_business_id");
+
+                    b.HasIndex("DocumentId", "Index")
+                        .IsUnique()
+                        .HasDatabaseName("ix_document_chunks_document_id_chunk_index");
+
+                    b.ToTable("document_chunks", (string)null);
                 });
 
             modelBuilder.Entity("AiSupport.Api.Domain.DocumentContent", b =>
@@ -500,6 +544,23 @@ namespace AiSupport.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_documents_businesses_business_id");
+                });
+
+            modelBuilder.Entity("AiSupport.Api.Domain.DocumentChunk", b =>
+                {
+                    b.HasOne("AiSupport.Api.Domain.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_document_chunks_businesses_business_id");
+
+                    b.HasOne("AiSupport.Api.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_document_chunks_documents_document_id");
                 });
 
             modelBuilder.Entity("AiSupport.Api.Domain.DocumentContent", b =>

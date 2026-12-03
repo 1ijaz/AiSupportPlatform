@@ -557,6 +557,31 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **Errors:** gRPC `Unavailable`/`DeadlineExceeded` → `AiUnavailableException` → 503, like Ollama being down.
 - **Testing:** a real Qdrant container (Testcontainers, same image as compose) next to PostgreSQL, started in parallel.
 
+### Chunk 6.4: The ingestion pipeline
+- **The pipeline:** file → extract → normalise → chunk → embed (batches of 16) → Qdrant (vectors) + PostgreSQL (text, chunk
+  rows) → Ready. Measured on this laptop: a 5,100-character handbook → 6 chunks, **~9 s** (12 ms extracting, ~7 s embedding
+  including loading the model). Embedding dominates; that's why it runs in the background.
+- **Two stores, no shared transaction:** PostgreSQL and Qdrant can't commit atomically together (no distributed transaction).
+  So the ORDER is designed so every failure is harmless:
+  1. all slow work first, no writes;
+  2. Qdrant: upsert new vectors, then delete the document's *other* points (filter: document AND NOT the new ids), so a
+     reprocessed document is never briefly unsearchable;
+  3. PostgreSQL in ONE transaction: replace the text, delete old chunk rows, insert new ones, mark Ready.
+  On any failure, or if the document was deleted meanwhile (`DbUpdateConcurrencyException`), the document's vectors are
+  removed again: **a document that isn't Ready has no vectors and no chunk rows**. Search will additionally ignore hits whose
+  chunk row doesn't exist (defence in depth for "Qdrant was down during cleanup").
+- **Shared ids:** the chunk row's id is the Qdrant point id, the link from a search hit back to its text.
+- **EF Core transactions + retries:** with `EnableRetryOnFailure`, a manual `BeginTransaction` throws ("the execution strategy
+  doesn't support user-initiated transactions"). Wrap the unit in `Database.CreateExecutionStrategy().ExecuteAsync(...)` so the
+  strategy can replay the WHOLE transaction, and save with `acceptAllChangesOnSuccess: false` + `AcceptAllChanges()` after commit,
+  so a replay inserts the rows again instead of thinking they were saved.
+- **Bulk delete + tracked inserts in one transaction:** `ExecuteDeleteAsync` (one SQL DELETE, no loading) and `SaveChanges` share
+  the transaction. Query filters apply to `ExecuteDelete` too, so it can only delete the current tenant's rows.
+- **Transient vs permanent failures:** Ollama or Qdrant down → "…not reachable. Press Retry once it's running again." (the
+  user can act); a damaged file → its own message; a bug → generic message + full log.
+- **Mutation checks:** skipping the stale-vector delete, or skipping the vector cleanup on failure, each made exactly the
+  test for that rule fail.
+
 ---
 
 ## Part E: Interview Notes
@@ -604,6 +629,9 @@ The LLM is a **smart new support employee who knows nothing about your company**
   persistent queue (Hangfire/PostgreSQL here) survives restarts and gives visibility (dashboard) and retries.
 - *"How does multi-tenancy work in background jobs?"* There's no user token, so the job carries the tenant id recorded when it
   was enqueued and sets it explicitly for its own DI scope; the same filters and write guards then apply.
+- *"How do you keep a database and a vector store consistent?"* There's no shared transaction, so order the writes so that every
+  failure leaves a harmless state (write vectors before marking Ready; on failure, delete them), make reprocessing idempotent
+  (replace, don't append), share ids between the two, and make readers tolerate leftovers (ignore hits without a row).
 - *"How do you keep tenants apart in a vector database?"* A tenant id in every point's payload, an index on it (Qdrant: `is_tenant`),
   and a filter added to EVERY query by a layer callers can't bypass; test it with a perfect-match query from another tenant.
 - *"What is ANN search?"* Approximate nearest neighbour: index structures like HNSW find almost-certainly-the-closest vectors

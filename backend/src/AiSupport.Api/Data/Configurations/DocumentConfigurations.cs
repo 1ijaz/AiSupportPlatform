@@ -46,3 +46,22 @@ public sealed class DocumentContentConfiguration : IEntityTypeConfiguration<Docu
         builder.Property(c => c.Text).IsRequired();
     }
 }
+
+public sealed class DocumentChunkConfiguration : IEntityTypeConfiguration<DocumentChunk>
+{
+    public void Configure(EntityTypeBuilder<DocumentChunk> builder)
+    {
+        builder.ToTable("document_chunks");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();   // the same id is used in Qdrant, so we generate it
+
+        builder.HasOne<Document>().WithMany().HasForeignKey(c => c.DocumentId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Business>().WithMany().HasForeignKey(c => c.BusinessId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.Property(c => c.Text).IsRequired();   // length bounded by Ai:Chunking:ChunkSize
+        builder.Property(c => c.Index).HasColumnName("chunk_index");   // "index" is an SQL keyword: confusing in queries
+
+        // One row per position; also serves "all chunks of a document, in order".
+        builder.HasIndex(c => new { c.DocumentId, c.Index }).IsUnique();
+    }
+}

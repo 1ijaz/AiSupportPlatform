@@ -259,8 +259,11 @@ function DocumentStatusBadge({ status }: Readonly<{ status: DocumentStatus }>) {
 
 function describeText(d: KnowledgeDocument): string {
   if (d.status !== 'Ready' || d.characterCount === null) return '–'
-  const chars = `${d.characterCount.toLocaleString()} characters`
-  return d.pageCount ? `${chars} · ${d.pageCount} page${d.pageCount === 1 ? '' : 's'}` : chars
+  const parts = [`${d.characterCount.toLocaleString()} characters`]
+  if (d.pageCount) parts.push(`${d.pageCount} page${d.pageCount === 1 ? '' : 's'}`)
+  // Chunks = the searchable pieces the assistant will retrieve from (one vector each).
+  if (d.chunkCount !== null) parts.push(`${d.chunkCount} chunk${d.chunkCount === 1 ? '' : 's'}`)
+  return parts.join(' · ')
 }
 
 function formatSize(bytes: number): string {

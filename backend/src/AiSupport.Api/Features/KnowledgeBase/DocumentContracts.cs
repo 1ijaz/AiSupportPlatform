@@ -13,5 +13,6 @@ public sealed record DocumentResponse(
     string? Error,
     int? CharacterCount,
     int? PageCount,
+    int? ChunkCount,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? ProcessedAtUtc);

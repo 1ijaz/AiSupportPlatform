@@ -30,9 +30,10 @@ public sealed class Document : ITenantOwned
     public DocumentStatus Status { get; private set; } = DocumentStatus.Uploaded;
     public string? Error { get; private set; }
 
-    // Filled in by text extraction (5.2/5.3).
+    // Filled in by processing: text extraction (5.2/5.3), chunking + embedding (6.4).
     public int? CharacterCount { get; private set; }
     public int? PageCount { get; private set; }
+    public int? ChunkCount { get; private set; }
 
     public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ProcessedAtUtc { get; private set; }
@@ -70,11 +71,12 @@ public sealed class Document : ITenantOwned
         Error = null;
     }
 
-    public void MarkReady(int characterCount, int? pageCount)
+    public void MarkReady(int characterCount, int? pageCount, int chunkCount)
     {
         Status = DocumentStatus.Ready;
         CharacterCount = characterCount;
         PageCount = pageCount;
+        ChunkCount = chunkCount;
         Error = null;
         ProcessedAtUtc = DateTimeOffset.UtcNow;
     }
@@ -83,6 +85,7 @@ public sealed class Document : ITenantOwned
     {
         Status = DocumentStatus.Failed;
         Error = error.Length <= ErrorMaxLength ? error : error[..ErrorMaxLength];
+        ChunkCount = null;   // a failed document isn't searchable: its chunks and vectors are removed
         ProcessedAtUtc = DateTimeOffset.UtcNow;
     }
 }
@@ -90,8 +93,8 @@ public sealed class Document : ITenantOwned
 public enum DocumentStatus
 {
     Uploaded,     // stored, waiting for the background job
-    Processing,   // text extraction running
-    Ready,        // text extracted, usable by the assistant
+    Processing,   // extracting text, chunking, embedding
+    Ready,        // chunks embedded and stored in the vector database: searchable
     Failed,       // see Error; the user can retry
 }
 

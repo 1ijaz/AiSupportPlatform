@@ -138,7 +138,7 @@ public sealed class DocumentService(
 
     private static readonly Expression<Func<Document, DocumentResponse>> ToResponse = d => new DocumentResponse(
         d.Id, d.AssistantId, d.FileName, d.Kind, d.SizeBytes, d.Status, d.Error,
-        d.CharacterCount, d.PageCount, d.CreatedAtUtc, d.ProcessedAtUtc);
+        d.CharacterCount, d.PageCount, d.ChunkCount, d.CreatedAtUtc, d.ProcessedAtUtc);
 
     private static readonly Func<Document, DocumentResponse> ToResponseCompiled = ToResponse.Compile();
 }

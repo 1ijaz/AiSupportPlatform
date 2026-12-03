@@ -23,6 +23,10 @@ public interface IVectorStore
     Task<IReadOnlyList<VectorSearchHit>> SearchAsync(
         ReadOnlyMemory<float> queryVector, VectorSearchOptions options, CancellationToken cancellationToken);
 
+    // Makes the given chunks the document's ONLY vectors: upserts them, then deletes the document's other points.
+    // In that order, a reprocessed document is never briefly unsearchable (old vectors serve until new ones exist).
+    Task ReplaceDocumentAsync(Guid documentId, IReadOnlyList<ChunkVector> chunks, CancellationToken cancellationToken);
+
     Task DeleteDocumentAsync(Guid documentId, CancellationToken cancellationToken);
 
     Task DeleteAssistantAsync(Guid assistantId, CancellationToken cancellationToken);

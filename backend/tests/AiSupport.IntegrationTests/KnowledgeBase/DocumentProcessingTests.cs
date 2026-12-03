@@ -4,11 +4,13 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AiSupport.Api.AI.VectorStore;
 using AiSupport.Api.Domain;
 using AiSupport.Api.Features.Assistants;
 using AiSupport.Api.Features.KnowledgeBase;
 using AiSupport.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
@@ -181,5 +183,117 @@ public sealed class DocumentProcessingTests(ApiFactory api)
         // ...so another business's context can't see it.
         await using var asOther = api.CreateDbContext(other.User.BusinessId);
         Assert.False(await asOther.Db.DocumentContents.AnyAsync(c => c.DocumentId == uploaded.Id, _ct));
+    }
+
+    // ── Ingestion: chunks in PostgreSQL + vectors in Qdrant (6.4) ───────────
+
+    private async Task<List<DocumentChunk>> ChunksAsync(Guid businessId, Guid documentId)
+    {
+        await using var scoped = api.CreateDbContext(businessId);
+        return await scoped.Db.DocumentChunks.Where(c => c.DocumentId == documentId).OrderBy(c => c.Index).ToListAsync(_ct);
+    }
+
+    private async Task<long> VectorCountAsync(Guid businessId, Guid documentId)
+    {
+        await using var scope = api.CreateTenantScope(businessId);
+        return await scope.ServiceProvider.GetRequiredService<IVectorStore>().CountAsync(documentId, _ct);
+    }
+
+    private async Task<IReadOnlyList<VectorSearchHit>> SearchAsync(Guid businessId, string query)
+    {
+        await using var scope = api.CreateTenantScope(businessId);
+        return await scope.ServiceProvider.GetRequiredService<IVectorStore>()
+            .SearchAsync(api.FakeEmbeddings.Embed(query), new VectorSearchOptions(null, Limit: 10), _ct);
+    }
+
+    // ~5,000 characters in 40 numbered paragraphs: several chunks at the default 1,200-character size.
+    private static string LongText(string topic) => string.Join("\n\n", Enumerable.Range(1, 40).Select(i =>
+        $"Section {i} about {topic}. This paragraph explains rule number {i} in enough words to take some space."));
+
+    [Fact]
+    public async Task A_ready_document_has_matching_chunk_rows_and_vectors()
+    {
+        var (client, assistantId, businessId) = await SetupAsync("Chunk Co");
+        using var _ = client;
+        var text = LongText("returns");
+
+        var uploaded = await UploadAsync(client, assistantId, "handbook.txt", TestFiles.Txt(text));
+        var processed = await WaitUntilProcessedAsync(client, assistantId, uploaded.Id);
+
+        Assert.Equal(DocumentStatus.Ready, processed.Status);
+        var chunks = await ChunksAsync(businessId, uploaded.Id);
+        Assert.InRange(chunks.Count, 4, 10);
+        Assert.Equal(chunks.Count, processed.ChunkCount);
+        Assert.Equal(Enumerable.Range(0, chunks.Count), chunks.Select(c => c.Index));
+        Assert.All(chunks, c => Assert.Equal(text.Substring(c.StartOffset, c.Text.Length), c.Text));   // offsets point into the text
+        Assert.All(chunks, c => Assert.Equal(businessId, c.BusinessId));
+        Assert.Contains(chunks, c => c.Text.Contains("Section 40 about returns."));
+
+        // One vector per chunk, with the chunk's id, embedded as a DOCUMENT (task prefix).
+        Assert.Equal(chunks.Count, await VectorCountAsync(businessId, uploaded.Id));
+        Assert.Contains("search_document: " + chunks[0].Text, api.FakeEmbeddings.Inputs);
+        var hits = await SearchAsync(businessId, "Section 40 about returns rule number 40");
+        Assert.Equal(chunks.Single(c => c.Text.Contains("Section 40 about")).Id, hits[0].ChunkId);
+        Assert.Equal(assistantId, hits[0].AssistantId);
+    }
+
+    [Fact]
+    public async Task Reprocessing_replaces_chunks_and_vectors_instead_of_adding_more()
+    {
+        var (client, assistantId, businessId) = await SetupAsync("Rechunk Co");
+        using var _ = client;
+        var uploaded = await UploadAsync(client, assistantId, "handbook.txt", TestFiles.Txt(LongText("refunds")));
+        await WaitUntilProcessedAsync(client, assistantId, uploaded.Id);
+        var before = await ChunksAsync(businessId, uploaded.Id);
+
+        (await client.PostAsync($"/api/assistants/{assistantId}/documents/{uploaded.Id}/reprocess", null, _ct)).EnsureSuccessStatusCode();
+        await Task.Delay(100, _ct);
+        var again = await WaitUntilProcessedAsync(client, assistantId, uploaded.Id);
+
+        var after = await ChunksAsync(businessId, uploaded.Id);
+        Assert.Equal(DocumentStatus.Ready, again.Status);
+        Assert.Equal(before.Count, after.Count);
+        Assert.Empty(before.Select(c => c.Id).Intersect(after.Select(c => c.Id)));   // brand-new chunk ids
+        Assert.Equal(after.Count, await VectorCountAsync(businessId, uploaded.Id));   // old vectors removed
+        var hitIds = (await SearchAsync(businessId, "refunds")).Select(h => h.ChunkId).ToHashSet();
+        Assert.Subset(after.Select(c => c.Id).ToHashSet(), hitIds);
+    }
+
+    [Fact]
+    public async Task Embedding_model_unavailable_fails_with_a_retry_hint_and_stores_nothing()
+    {
+        var (client, assistantId, businessId) = await SetupAsync("No Ollama Co");
+        using var _ = client;
+
+        var uploaded = await UploadAsync(client, assistantId, "faq.txt", TestFiles.Txt("[fail] Returns within 30 days."));
+        var processed = await WaitUntilProcessedAsync(client, assistantId, uploaded.Id);
+
+        Assert.Equal(DocumentStatus.Failed, processed.Status);
+        Assert.Contains("not reachable", processed.Error);
+        Assert.Contains("Press Retry", processed.Error);
+        Assert.Null(processed.ChunkCount);
+        Assert.Empty(await ChunksAsync(businessId, uploaded.Id));
+        Assert.Equal(0, await VectorCountAsync(businessId, uploaded.Id));
+    }
+
+    [Fact]
+    public async Task A_failed_reprocess_removes_the_previous_chunks_and_vectors()
+    {
+        var (client, assistantId, businessId) = await SetupAsync("Fail Later Co");
+        using var _ = client;
+        var uploaded = await UploadAsync(client, assistantId, "faq.txt", TestFiles.Txt("Gift cards never expire."));
+        Assert.Equal(DocumentStatus.Ready, (await WaitUntilProcessedAsync(client, assistantId, uploaded.Id)).Status);
+        Assert.Equal(1, await VectorCountAsync(businessId, uploaded.Id));
+
+        // The stored file now makes embedding fail, as if Ollama went down before the retry.
+        await File.WriteAllTextAsync(Path.Combine(api.StorageRoot, $"{businessId:N}", $"{uploaded.Id:N}.txt"), "[fail] changed", _ct);
+        (await client.PostAsync($"/api/assistants/{assistantId}/documents/{uploaded.Id}/reprocess", null, _ct)).EnsureSuccessStatusCode();
+        await Task.Delay(100, _ct);
+        var processed = await WaitUntilProcessedAsync(client, assistantId, uploaded.Id);
+
+        Assert.Equal(DocumentStatus.Failed, processed.Status);
+        Assert.Empty(await ChunksAsync(businessId, uploaded.Id));
+        Assert.Equal(0, await VectorCountAsync(businessId, uploaded.Id));
+        Assert.Empty(await SearchAsync(businessId, "Gift cards never expire."));
     }
 }

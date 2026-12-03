@@ -20,6 +20,7 @@ export interface KnowledgeDocument {
   error: string | null
   characterCount: number | null
   pageCount: number | null
+  chunkCount: number | null
   createdAtUtc: string
   processedAtUtc: string | null
 }
