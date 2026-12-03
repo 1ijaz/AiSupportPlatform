@@ -426,6 +426,24 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **Multipart/form-data:** the body is split into parts by a boundary; each part has headers (field name, file name, type).
   `IFormFile` buffers the upload (memory or temp file), so the validator can read the start and rewind.
 
+### Chunk 5.2: Text extraction (TXT, PDF, DOCX)
+- **Why it matters for AI:** extracted text is the assistant's only source of knowledge (chunked + embedded in Phase 6).
+  Garbage in, garbage out.
+- **One interface, one class per format** (`ITextExtractor` + `TextExtractorResolver` by `DocumentKind`): a new format is one new
+  class registered in DI (open/closed principle).
+- **PDF (PdfPig):** a PDF is drawing instructions ("glyph R at x,y"), not text; extraction rebuilds words from positions, so it's
+  never perfect (columns, tables). `ContentOrderTextExtractor` keeps paragraphs together better than `page.Text`.
+  **Scanned PDFs** have no glyphs, only images → reported as "probably scanned (needs OCR)" instead of storing nothing.
+  Malformed PDFs throw many exception types; all become one user-facing "damaged" error with the original kept for logs.
+- **DOCX (Open XML SDK):** a ZIP of XML; text is in `<w:p>` paragraphs → runs → `<w:t>`. We walk runs to keep tabs/breaks
+  (`InnerText` would glue "Window:" and "30 days"). **Zip-bomb guard:** `OpenSettings.MaxCharactersInPart`.
+- **TXT:** strict UTF-8, BOM removed.
+- **Normalization for every format:** CRLF → LF, control characters dropped, non-breaking spaces → spaces, trailing spaces
+  trimmed, 3+ blank lines collapsed. Empty result → error; > 2M characters → error ("split the file").
+- **Expected vs unexpected failures:** `DocumentProcessingException` = a problem with the *file*, shown to the user. Any other
+  exception = a bug.
+- **Tests build real files in code** (PdfPig's `PdfDocumentBuilder`, Open XML SDK) instead of committing binary fixtures.
+
 ---
 
 ## Part E: Interview Notes

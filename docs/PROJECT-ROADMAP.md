@@ -41,7 +41,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 
 ## Phase 5: Document Upload & Text Extraction
 - ✅ 5.1 `Document` entity + local file storage + upload API with validation (type, size, magic bytes)
-- ⬜ 5.2 Text extractors: TXT, PDF (PdfPig), DOCX (OpenXml) behind `ITextExtractor`
+- ✅ 5.2 Text extractors: TXT, PDF (PdfPig), DOCX (OpenXml) behind `ITextExtractor`
 - ⬜ 5.3 Hangfire with PostgreSQL storage + dashboard; background processing job; document status lifecycle
 - ⬜ 5.4 Knowledge base UI: upload, list with status, delete
 

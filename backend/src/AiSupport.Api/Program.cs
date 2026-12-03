@@ -5,6 +5,7 @@ using AiSupport.Api.Common.Health;
 using AiSupport.Api.Common.OpenApi;
 using AiSupport.Api.Common.Storage;
 using AiSupport.Api.Features.KnowledgeBase;
+using AiSupport.Api.Features.KnowledgeBase.Extraction;
 using System.Text.Json.Serialization;
 using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
@@ -191,6 +192,12 @@ builder.Services.AddOptions<StorageSettings>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
+
+// Text extractors: one per document kind, stateless → singletons. The resolver picks by DocumentKind.
+builder.Services.AddSingleton<ITextExtractor, TxtExtractor>();
+builder.Services.AddSingleton<ITextExtractor, PdfExtractor>();
+builder.Services.AddSingleton<ITextExtractor, DocxExtractor>();
+builder.Services.AddSingleton<TextExtractorResolver>();
 
 // AUTHENTICATION = "who are you?" The JwtBearer handler reads "Authorization: Bearer <token>",
 // checks the signature, issuer, audience and expiry, and turns the claims into HttpContext.User.
