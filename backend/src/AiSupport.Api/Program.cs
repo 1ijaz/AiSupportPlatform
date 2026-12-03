@@ -3,6 +3,9 @@ using AiSupport.Api.Common.Configuration;
 using AiSupport.Api.Common.Errors;
 using AiSupport.Api.Common.Health;
 using AiSupport.Api.Common.OpenApi;
+using AiSupport.Api.Common.Storage;
+using AiSupport.Api.Features.KnowledgeBase;
+using System.Text.Json.Serialization;
 using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
@@ -96,7 +99,9 @@ builder.Services.AddOptions<CorsOptions>()
             .AllowAnyHeader()
             .AllowAnyMethod()));
 
-builder.Services.AddControllers();
+// Enums travel as names ("Ready"), not numbers (2): readable, and stable if enum members are reordered.
+builder.Services.AddControllers()
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // Generates an OpenAPI (Swagger) JSON description of every endpoint at /openapi/v1.json.
 // This is built into .NET 9+, so the Swashbuckle package is no longer needed.
@@ -178,6 +183,14 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IAssistantService, AssistantService>();
 builder.Services.AddScoped<IAssistantChatService, AssistantChatService>();
+builder.Services.AddScoped<IDocumentService, DocumentService>();
+
+// Uploaded files: local folder from configuration (Storage:RootPath), validated at startup.
+builder.Services.AddOptions<StorageSettings>()
+    .Bind(builder.Configuration.GetSection(StorageSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
 
 // AUTHENTICATION = "who are you?" The JwtBearer handler reads "Authorization: Bearer <token>",
 // checks the signature, issuer, audience and expiry, and turns the claims into HttpContext.User.

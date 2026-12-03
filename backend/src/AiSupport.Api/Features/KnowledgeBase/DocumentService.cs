@@ -1,0 +1,109 @@
+using System.Linq.Expressions;
+using AiSupport.Api.Common.Storage;
+using AiSupport.Api.Common.Tenancy;
+using AiSupport.Api.Data;
+using AiSupport.Api.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace AiSupport.Api.Features.KnowledgeBase;
+
+public interface IDocumentService
+{
+    // null = assistant not found (or another business's) → 404.
+    Task<DocumentResponse?> UploadAsync(Guid assistantId, string fileName, Stream content, CancellationToken cancellationToken);
+    Task<IReadOnlyList<DocumentResponse>?> ListAsync(Guid assistantId, CancellationToken cancellationToken);
+    Task<bool> DeleteAsync(Guid assistantId, Guid documentId, CancellationToken cancellationToken);
+}
+
+public sealed class DocumentService(
+    AppDbContext db,
+    IFileStorage storage,
+    ITenantContext tenant,
+    ILogger<DocumentService> logger) : IDocumentService
+{
+    public async Task<DocumentResponse?> UploadAsync(
+        Guid assistantId, string fileName, Stream content, CancellationToken cancellationToken)
+    {
+        // Tenant-filtered: another business's assistant id is simply "not found".
+        if (!await db.Assistants.AnyAsync(a => a.Id == assistantId, cancellationToken))
+            return null;
+
+        var kind = UploadValidator.Validate(fileName, content);
+        var document = new Document(assistantId, CleanFileName(fileName), kind, content.Length);
+        document.AssignStorageKey(tenant.BusinessId
+            ?? throw new TenantViolationException("Cannot store a document without a current tenant."));
+
+        // FILE FIRST, then the row. If the INSERT fails, delete the file again ("compensation"), so we never
+        // keep a row that points at a missing file. (A crash between the two steps can leave an orphaned FILE,
+        // which is harmless and could be swept by a cleanup job; the reverse would break the app.)
+        await storage.SaveAsync(document.StorageKey, content, cancellationToken);
+        try
+        {
+            db.Documents.Add(document);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await storage.DeleteAsync(document.StorageKey, CancellationToken.None);
+            throw;
+        }
+
+        logger.LogInformation("Stored document {DocumentId} ({Kind}, {SizeBytes} bytes) for assistant {AssistantId}",
+            document.Id, kind, document.SizeBytes, assistantId);
+        return ToResponseCompiled(document);
+    }
+
+    public async Task<IReadOnlyList<DocumentResponse>?> ListAsync(Guid assistantId, CancellationToken cancellationToken)
+    {
+        if (!await db.Assistants.AnyAsync(a => a.Id == assistantId, cancellationToken))
+            return null;
+
+        return await db.Documents
+            .Where(d => d.AssistantId == assistantId)
+            .OrderByDescending(d => d.CreatedAtUtc)
+            .Select(ToResponse)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> DeleteAsync(Guid assistantId, Guid documentId, CancellationToken cancellationToken)
+    {
+        var document = await db.Documents
+            .SingleOrDefaultAsync(d => d.Id == documentId && d.AssistantId == assistantId, cancellationToken);
+        if (document is null)
+            return false;
+
+        // Row first (cascade removes its extracted text), then the file. A failed file delete only leaves an
+        // orphaned file behind, never a row without its file.
+        db.Documents.Remove(document);
+        await db.SaveChangesAsync(cancellationToken);
+        await DeleteFileQuietlyAsync(storage, document.StorageKey, logger);
+        return true;
+    }
+
+    internal static async Task DeleteFileQuietlyAsync(IFileStorage storage, string key, ILogger logger)
+    {
+        try
+        {
+            await storage.DeleteAsync(key, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not delete stored file {StorageKey}; it is now orphaned", key);
+        }
+    }
+
+    // Keep only the name part (browsers may send "C:\fakepath\x.pdf"), drop control characters, cap the length.
+    // It's only ever DISPLAYED; storage uses our generated key.
+    private static string CleanFileName(string fileName)
+    {
+        var name = Path.GetFileName(fileName.Replace('\\', '/'));
+        name = new string(name.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return name.Length <= Document.FileNameMaxLength ? name : name[^Document.FileNameMaxLength..];
+    }
+
+    private static readonly Expression<Func<Document, DocumentResponse>> ToResponse = d => new DocumentResponse(
+        d.Id, d.AssistantId, d.FileName, d.Kind, d.SizeBytes, d.Status, d.Error,
+        d.CharacterCount, d.PageCount, d.CreatedAtUtc, d.ProcessedAtUtc);
+
+    private static readonly Func<Document, DocumentResponse> ToResponseCompiled = ToResponse.Compile();
+}

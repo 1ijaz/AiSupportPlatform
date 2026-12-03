@@ -406,6 +406,26 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **The "tokens/s" shown per reply is end-to-end** (output tokens ÷ total time incl. waiting for the first token), so it's lower
   (~8–9) than the model's pure generation speed (~14). It's the number a user actually feels.
 
+### Chunk 5.1: Documents, file storage & upload security
+- **Files on disk, metadata in the database.** Big blobs bloat backups and memory in a database; a row keeps name, kind, size,
+  status and a **storage key**. `IFileStorage` hides where bytes live (local folder now, cloud blob storage later).
+- **Never use the client's file name as a path.** It can be `..\..\appsettings.json`. Files are saved as
+  `{businessId}/{documentId}.pdf` (generated); the original name is only displayed. `LocalFileStorage` also allow-lists the key
+  format and checks the final full path is inside the root (**path traversal** guard). Tested with a `..\..\..` name.
+- **Upload validation in layers:** size limit (also `[RequestSizeLimit]`/`[RequestFormLimits]`, so huge bodies are refused while
+  streaming in) → extension allow-list → **magic bytes** (`%PDF-`; DOCX = ZIP `PK\x03\x04` that contains `word/document.xml`;
+  TXT = valid UTF-8 without NUL bytes). The client's `Content-Type` is ignored: the client picks it freely. A renamed `.exe`
+  ("MZ…") called `policy.pdf` is rejected (tested). Old `.doc`/encrypted files (OLE `D0 CF 11 E0`) get a specific message.
+- **Order of side effects:** save the file, then insert the row; if the insert fails, delete the file (**compensation**).
+  Deleting: remove the row first, then the file. Either way a failure can only leave a harmless orphaned *file*, never a row
+  pointing at nothing. Deleting an assistant cascades its document rows in the database and deletes their files in code.
+- **1:1 table for extracted text** (`document_contents`, shared primary key) so listing documents never loads large text.
+  It's `ITenantOwned` itself because Phase 6 queries it directly; "it belongs to a tenant-owned row" isn't enough for a filter.
+- **Enums as strings** in the database (`HasConversion<string>()`) and in JSON (`JsonStringEnumConverter`): readable and safe if
+  members are reordered.
+- **Multipart/form-data:** the body is split into parts by a boundary; each part has headers (field name, file name, type).
+  `IFormFile` buffers the upload (memory or temp file), so the validator can read the start and rewind.
+
 ---
 
 ## Part E: Interview Notes

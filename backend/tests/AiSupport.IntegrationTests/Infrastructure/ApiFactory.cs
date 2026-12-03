@@ -52,6 +52,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // No real AI in integration tests: replace the whole IChatClient pipeline with a fast, deterministic fake.
         // (Point Ollama at a closed port too, so nothing accidentally reaches a locally running Ollama.)
         builder.UseSetting("Ai:OllamaEndpoint", "http://127.0.0.1:1");
+
+        // Uploaded files go to a throwaway folder, deleted in DisposeAsync.
+        builder.UseSetting("Storage:RootPath", StorageRoot);
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IChatClient>();
@@ -61,10 +64,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public FakeChatClient FakeChat { get; } = new();
 
+    public string StorageRoot { get; } = Path.Combine(Path.GetTempPath(), "aisupport-tests", Guid.NewGuid().ToString("N"));
+
     public new async ValueTask DisposeAsync()
     {
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
+        if (Directory.Exists(StorageRoot))
+            Directory.Delete(StorageRoot, recursive: true);
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────

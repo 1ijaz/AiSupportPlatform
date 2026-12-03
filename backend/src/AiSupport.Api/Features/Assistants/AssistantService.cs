@@ -1,6 +1,8 @@
 using System.Linq.Expressions;
+using AiSupport.Api.Common.Storage;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
+using AiSupport.Api.Features.KnowledgeBase;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiSupport.Api.Features.Assistants;
@@ -18,7 +20,7 @@ public interface IAssistantService
 //   • reads:  the query filter adds "WHERE business_id = @tenant", so another business's id → not found (null),
 //   • writes: AppDbContext stamps/checks BusinessId on SaveChanges.
 // Nothing in here mentions BusinessId, and that's the point: it can't be forgotten.
-public sealed class AssistantService(AppDbContext db) : IAssistantService
+public sealed class AssistantService(AppDbContext db, IFileStorage storage, ILogger<AssistantService> logger) : IAssistantService
 {
     public async Task<IReadOnlyList<AssistantSummaryResponse>> ListAsync(CancellationToken cancellationToken) =>
         await db.Assistants
@@ -59,11 +61,23 @@ public sealed class AssistantService(AppDbContext db) : IAssistantService
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
+        // The database cascade removes the assistant's document rows, but not their FILES, so note the
+        // storage keys first and delete the files once the rows are gone.
+        var storageKeys = await db.Documents
+            .Where(d => d.AssistantId == id)
+            .Select(d => d.StorageKey)
+            .ToListAsync(cancellationToken);
+
         // ExecuteDeleteAsync = one "DELETE ... WHERE id = @id AND business_id = @tenant" statement, no loading.
         // The tenant filter applies to it too. (It bypasses SaveChanges, so it also bypasses the write guard;
         // the filter in the WHERE clause is what protects this path.)
         var deleted = await db.Assistants.Where(a => a.Id == id).ExecuteDeleteAsync(cancellationToken);
-        return deleted > 0;
+        if (deleted == 0)
+            return false;
+
+        foreach (var key in storageKeys)
+            await DocumentService.DeleteFileQuietlyAsync(storage, key, logger);
+        return true;
     }
 
     // One projection shared by queries (translated to SQL) and by in-memory entities (compiled).
