@@ -1,4 +1,6 @@
 using AiSupport.Api.AI;
+using AiSupport.Api.AI.VectorStore;
+using Qdrant.Client;
 using AiSupport.Api.Common.Configuration;
 using AiSupport.Api.Common.Errors;
 using AiSupport.Api.Common.Health;
@@ -299,6 +301,18 @@ builder.Services.AddHttpClient(QdrantHealthCheck.HttpClientName, (services, clie
     if (!string.IsNullOrEmpty(settings.ApiKey))
         client.DefaultRequestHeaders.Add("api-key", settings.ApiKey);
 });
+
+// Vector store (6.3): the gRPC client is thread-safe and holds a connection channel → singleton, as is the
+// collection initializer (it remembers that the collection is ready). The store itself is SCOPED because it acts
+// for one tenant (ITenantContext).
+builder.Services.AddSingleton(services =>
+{
+    var settings = services.GetRequiredService<IOptions<QdrantSettings>>().Value;
+    return new QdrantClient(settings.Host, settings.GrpcPort, https: false, apiKey: settings.ApiKey,
+        loggerFactory: services.GetRequiredService<ILoggerFactory>());
+});
+builder.Services.AddSingleton<QdrantCollectionInitializer>();
+builder.Services.AddScoped<IVectorStore, QdrantVectorStore>();
 
 // Health checks report whether the app AND its dependencies are usable.
 // Tag "ready" = a dependency the app needs to do real work. Ollama joins in Phase 4,

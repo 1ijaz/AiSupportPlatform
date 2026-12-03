@@ -26,5 +26,9 @@ public sealed class QdrantSettings
     // or an environment variable for a secured/cloud Qdrant, never from appsettings.json.
     public string? ApiKey { get; init; }
 
+    // The one collection holding every business's chunk vectors (tenants are separated by a payload filter).
+    [Required, RegularExpression("^[a-z0-9_]+$")]
+    public string CollectionName { get; init; } = "document_chunks";
+
     public Uri HttpUri => new($"http://{Host}:{HttpPort}");
 }

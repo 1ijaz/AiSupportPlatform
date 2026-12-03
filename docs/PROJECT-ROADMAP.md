@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 6 in progress: 6.1 (chunking) and 6.2 (embeddings) done; next **Chunk 6.3** (Qdrant).
+**Current status:** Phase 6 in progress: 6.1 (chunking), 6.2 (embeddings) and 6.3 (Qdrant) done; next **Chunk 6.4** (ingestion job).
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -48,7 +48,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 ## Phase 6: Embeddings & Qdrant
 - ✅ 6.1 Text chunking (size + overlap) with unit tests. *Concept: why chunk*
 - ✅ 6.2 Pull embedding model; `IEmbeddingGenerator`; cosine-similarity demo endpoint. *Concepts: embeddings, vector similarity*
-- ⬜ 6.3 Qdrant client wrapper; collection + `business_id` payload index. *Concepts: vector DB, ANN search, payload filters*
+- ✅ 6.3 Qdrant client wrapper; collection + `business_id` payload index. *Concepts: vector DB, ANN search, payload filters*
 - ⬜ 6.4 Full ingestion job: extract → chunk → embed → upsert; chunk metadata in PostgreSQL
 - ⬜ 6.5 Delete & reprocess documents (remove vectors by filter); semantic search debug endpoint + UI
 

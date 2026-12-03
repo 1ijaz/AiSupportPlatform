@@ -45,7 +45,7 @@ backend/
 │       ├── AiServiceRegistration.cs   # ✅ the ONLY place that creates the Ollama client
 │       ├── Embeddings/            # ✅ ITextEmbedder (task prefixes, batching, size check), VectorMath (cosine similarity)
 │       ├── Retrieval/             # RAG: embed query → search Qdrant → build context
-│       ├── VectorStore/           # Qdrant wrapper
+│       ├── VectorStore/           # ✅ IVectorStore + QdrantVectorStore (tenant from ITenantContext), QdrantCollectionInitializer
 │       └── Prompts/               # ✅ SystemPromptBuilder (identity, delimited business rules, platform rules)
 └── tests/
     ├── AiSupport.UnitTests/       # ✅ xUnit v3: entities, services with fakes (no Docker/DB)
@@ -80,7 +80,8 @@ frontend/src/
 | Streaming | Server-Sent Events from `IAsyncEnumerable` (`GetStreamingResponseAsync`); frontend reads `fetch` body stream | One-way server→client token stream; simpler than SignalR |
 | Background work | Hangfire + `Hangfire.PostgreSql` | Doc processing (extract/chunk/embed) is slow on CPU; don't block the upload request. Reuses PostgreSQL, so no extra infra |
 | Text extraction | PdfPig (PDF), DocumentFormat.OpenXml (DOCX), plain read (TXT) | Free, pure .NET |
-| Qdrant client | `Qdrant.Client` directly (behind our own small interface) | More transparent for learning than a higher-level abstraction |
+| Qdrant client | `Qdrant.Client` 1.20 (gRPC) directly, behind our own `IVectorStore` | More transparent for learning than a higher-level abstraction |
+| Vector tenancy enforcement | Scoped store reads the tenant from `ITenantContext`; stamps it on upserts, filters every search/count/delete; `business_id` UUID index with `is_tenant` | Same fail-closed guarantee as the EF query filters |
 | PostgreSQL | Use the **existing native PG 18** service, not Docker | Already installed and running |
 | Qdrant | Docker Compose, single pinned container (v1.20.2), data in a Docker **named volume** | Qdrant needs a POSIX file system; Windows bind mounts can corrupt it. Data is small and rebuildable from documents |
 | DB login | Dedicated non-superuser role `aisupport_app` owning database `aisupport` | Least privilege: leaked app credentials expose one DB, not the server |

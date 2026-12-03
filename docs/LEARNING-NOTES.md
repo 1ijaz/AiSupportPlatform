@@ -535,6 +535,28 @@ The LLM is a **smart new support employee who knows nothing about your company**
   **bag-of-words fake** (hashed word counts), so "refund" still finds the refund text without Ollama.
 - **Health check** now verifies both models are pulled and names the missing one with the exact `ollama pull` command.
 
+### Chunk 6.3: Qdrant, the vector database
+- **Why a vector database:** comparing a question with every stored vector (brute force) is fine for 10 texts, hopeless for
+  millions. Qdrant builds an **HNSW** graph (layers of "neighbours of neighbours") and walks it from coarse to fine, visiting a
+  tiny fraction of the points: **approximate nearest-neighbour (ANN)** search, trading a rare missed match for millisecond searches.
+- **Points = id + vector + payload** (small JSON). Ours: `business_id`, `assistant_id`, `document_id`, `chunk_index`; the point id
+  is the chunk's id. Chunk **text stays in PostgreSQL** (one source of truth; reading it there passes the tenant filter again).
+- **One collection for all tenants**, separated by a payload filter on every call. **Payload indexes** make filters fast; the
+  `business_id` index is marked `is_tenant` so Qdrant stores each business's points together. (Alternatives: a collection per
+  tenant, which doesn't scale to thousands of tenants, or a Qdrant instance per tenant for strict isolation.)
+- **Tenancy enforced inside the store**, like the EF filters: the scoped `QdrantVectorStore` takes the business from
+  `ITenantContext`, stamps it on every point and adds it to every search/count/delete filter; no tenant → refuses. Callers can't
+  forget it or pass the wrong one. Tested by searching with another business's *exact* text (perfect match, still nothing), and by
+  **mutation checks** (removing the filter from search or delete makes the tests fail).
+- **Collection lifecycle:** created lazily on first use (the API still starts while Qdrant is down), with the vector size from
+  `Ai:EmbeddingDimensions` and **cosine** distance (Qdrant normalises on insert, then uses the cheaper dot product). An existing
+  collection of another size (embedding model changed) gives a clear message instead of a cryptic gRPC error.
+- **gRPC vs REST:** `Qdrant.Client` talks gRPC (port 6334: binary, HTTP/2, faster for vectors); the health check uses REST (6333).
+  `QdrantClient` is a thread-safe singleton holding the connection channel.
+- **Upsert with `wait: true`:** returns only once points are searchable, so a document marked Ready really is searchable.
+- **Errors:** gRPC `Unavailable`/`DeadlineExceeded` → `AiUnavailableException` → 503, like Ollama being down.
+- **Testing:** a real Qdrant container (Testcontainers, same image as compose) next to PostgreSQL, started in parallel.
+
 ---
 
 ## Part E: Interview Notes
@@ -582,6 +604,10 @@ The LLM is a **smart new support employee who knows nothing about your company**
   persistent queue (Hangfire/PostgreSQL here) survives restarts and gives visibility (dashboard) and retries.
 - *"How does multi-tenancy work in background jobs?"* There's no user token, so the job carries the tenant id recorded when it
   was enqueued and sets it explicitly for its own DI scope; the same filters and write guards then apply.
+- *"How do you keep tenants apart in a vector database?"* A tenant id in every point's payload, an index on it (Qdrant: `is_tenant`),
+  and a filter added to EVERY query by a layer callers can't bypass; test it with a perfect-match query from another tenant.
+- *"What is ANN search?"* Approximate nearest neighbour: index structures like HNSW find almost-certainly-the-closest vectors
+  without comparing against all of them; a recall-for-speed trade-off.
 - *"What is an embedding and how do you compare two?"* A vector from a model trained so similar meanings point the same way;
   compare with cosine similarity (dot product for unit vectors). Scores are relative to the model, so thresholds are measured,
   not guessed; and you can never mix vectors from different models.

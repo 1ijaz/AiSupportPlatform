@@ -11,6 +11,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Testcontainers.PostgreSql;
+using Testcontainers.Qdrant;
 
 namespace AiSupport.IntegrationTests.Infrastructure;
 
@@ -25,9 +26,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     // Same major version as the dev database. The image is already in the local Docker cache.
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18").Build();
 
+    // A real, throwaway Qdrant (same version as docker-compose.yml): filters, payload indexes and scores are
+    // exactly what a fake vector store would not test faithfully.
+    private readonly QdrantContainer _qdrant = new QdrantBuilder("qdrant/qdrant:v1.20.2").Build();
+
     public async ValueTask InitializeAsync()
     {
-        await _postgres.StartAsync();
+        await Task.WhenAll(_postgres.StartAsync(), _qdrant.StartAsync());
 
         // Apply the real migrations, the same ones `dotnet ef database update` runs.
         using var scope = Services.CreateScope();
@@ -44,6 +49,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString());
         builder.UseSetting("Jwt:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         builder.UseSetting("RateLimiting:AuthRequestsPerMinute", "10000");
+        builder.UseSetting("Qdrant:Host", _qdrant.Hostname);
+        builder.UseSetting("Qdrant:HttpPort", _qdrant.GetMappedPublicPort(6333).ToString());
+        builder.UseSetting("Qdrant:GrpcPort", _qdrant.GetMappedPublicPort(6334).ToString());
 
         // Keep test output readable: only warnings and errors from the app.
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
@@ -74,6 +82,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
+        await _qdrant.DisposeAsync();
         if (Directory.Exists(StorageRoot))
             Directory.Delete(StorageRoot, recursive: true);
     }
@@ -95,6 +104,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     }
 
     public TenantScopedDb CreateDbContext(Guid? tenant) => new(Services, tenant);
+
+    // A DI scope acting for one tenant, the way a background job does (TenantContext.RunAs), without HTTP.
+    public AsyncServiceScope CreateTenantScope(Guid tenant)
+    {
+        var scope = Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<AiSupport.Api.Common.Tenancy.TenantContext>().RunAs(tenant);
+        return scope;
+    }
 
     public HttpClient CreateClient(string accessToken)
     {
