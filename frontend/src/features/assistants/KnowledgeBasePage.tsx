@@ -10,6 +10,7 @@ import {
 } from '../../api/documentsApi'
 import { ApiError } from '../../api/httpClient'
 import { ErrorMessage, Spinner } from '../../components/StatusMessage'
+import { KnowledgeSearchPanel } from './KnowledgeSearchPanel'
 
 // Files being sent right now, or that the client/server refused (shown above the list until dismissed).
 interface UploadItem {
@@ -148,8 +149,8 @@ function KnowledgeBase({ assistantId }: Readonly<{ assistantId: string }>) {
       </p>
       <h1>Knowledge base</h1>
       <p className="muted">
-        Documents {assistant.name} can learn from: FAQs, policies, product guides. Their text is extracted in the
-        background; answering from them comes in a later phase.
+        Documents {assistant.name} can learn from: FAQs, policies, product guides. In the background each one is split
+        into chunks and indexed for search by meaning; answering from them comes in the next phase.
       </p>
 
       <div
@@ -243,6 +244,8 @@ function KnowledgeBase({ assistantId }: Readonly<{ assistantId: string }>) {
           </tbody>
         </table>
       )}
+
+      {documents.some((d) => d.status === 'Ready') && <KnowledgeSearchPanel assistantId={assistant.id} />}
     </section>
   )
 }

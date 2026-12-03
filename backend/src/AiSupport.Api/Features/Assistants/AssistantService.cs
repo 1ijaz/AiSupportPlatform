@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using AiSupport.Api.AI.VectorStore;
 using AiSupport.Api.Common.Storage;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
@@ -20,7 +21,8 @@ public interface IAssistantService
 //   • reads:  the query filter adds "WHERE business_id = @tenant", so another business's id → not found (null),
 //   • writes: AppDbContext stamps/checks BusinessId on SaveChanges.
 // Nothing in here mentions BusinessId, and that's the point: it can't be forgotten.
-public sealed class AssistantService(AppDbContext db, IFileStorage storage, ILogger<AssistantService> logger) : IAssistantService
+public sealed class AssistantService(
+    AppDbContext db, IFileStorage storage, IVectorStore vectors, ILogger<AssistantService> logger) : IAssistantService
 {
     public async Task<IReadOnlyList<AssistantSummaryResponse>> ListAsync(CancellationToken cancellationToken) =>
         await db.Assistants
@@ -61,8 +63,8 @@ public sealed class AssistantService(AppDbContext db, IFileStorage storage, ILog
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
-        // The database cascade removes the assistant's document rows, but not their FILES, so note the
-        // storage keys first and delete the files once the rows are gone.
+        // The database cascade removes the assistant's document (and chunk) rows, but not their FILES or VECTORS,
+        // which live outside PostgreSQL: note the storage keys first, and delete files and vectors once the rows are gone.
         var storageKeys = await db.Documents
             .Where(d => d.AssistantId == id)
             .Select(d => d.StorageKey)
@@ -77,6 +79,8 @@ public sealed class AssistantService(AppDbContext db, IFileStorage storage, ILog
 
         foreach (var key in storageKeys)
             await DocumentService.DeleteFileQuietlyAsync(storage, key, logger);
+        await DocumentService.DeleteVectorsQuietlyAsync(
+            () => vectors.DeleteAssistantAsync(id, CancellationToken.None), $"assistant {id}", logger);
         return true;
     }
 

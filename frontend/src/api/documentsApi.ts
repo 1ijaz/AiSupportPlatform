@@ -41,6 +41,29 @@ export const documentsApi = {
 
   delete: (assistantId: string, documentId: string) =>
     httpClient.delete(`${base(assistantId)}/${encodeURIComponent(documentId)}`),
+
+  // Semantic search over the assistant's Ready documents (Features/KnowledgeBase/Search).
+  search: (assistantId: string, query: string, limit: number, signal?: AbortSignal) =>
+    httpClient.post<KnowledgeSearchResponse>(
+      `/api/assistants/${encodeURIComponent(assistantId)}/knowledge/search`,
+      { query, limit },
+      signal,
+    ),
+}
+
+export interface KnowledgeSearchResult {
+  chunkId: string
+  documentId: string
+  fileName: string
+  chunkIndex: number
+  score: number // cosine similarity: higher = closer in meaning
+  text: string
+}
+
+export interface KnowledgeSearchResponse {
+  query: string
+  durationMs: number
+  results: KnowledgeSearchResult[]
 }
 
 // Quick client-side check; returns an error message or null.

@@ -169,7 +169,10 @@ automatically when it expires or the API rejects it.
 request after a while also loads the model, ~45 s the very first time).
 
 **Knowledge base:** Assistants → open one → **Knowledge base**. Upload `.txt`, `.pdf` or `.docx` files (≤ 10 MB each).
-Text is extracted in the background (Hangfire, inside the API process); the list shows Queued → Processing → Ready / Failed
-(with the reason and a Retry button). Uploaded files are stored under `Storage:RootPath`
+In the background (Hangfire, inside the API process) each document's text is extracted, split into chunks (~1,200 characters),
+embedded with `nomic-embed-text` and stored in Qdrant (collection `document_chunks`, created automatically); the list shows
+Queued → Processing → Ready (with character and chunk counts) / Failed (with the reason and a Retry button). A 5,000-character
+document takes ~10 s on this CPU. Once a document is Ready, **Test search** finds the chunks closest in *meaning* to a question
+(`POST /api/assistants/{id}/knowledge/search`), with similarity scores. Deleting a document or assistant also deletes its vectors. Uploaded files are stored under `Storage:RootPath`
 (Development: `D:\Projects\AiSupportPlatform\.data\uploads`, git-ignored). Background jobs can be inspected at
 http://localhost:5080/hangfire (Development, local requests only). Scanned PDFs (images only) aren't supported (no OCR).

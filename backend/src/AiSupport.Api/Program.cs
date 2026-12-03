@@ -10,6 +10,7 @@ using AiSupport.Api.Features.KnowledgeBase;
 using AiSupport.Api.Features.KnowledgeBase.Chunking;
 using AiSupport.Api.Features.KnowledgeBase.Extraction;
 using AiSupport.Api.Features.KnowledgeBase.Processing;
+using AiSupport.Api.Features.KnowledgeBase.Search;
 using Hangfire;
 using Hangfire.PostgreSql;
 using System.Text.Json.Serialization;
@@ -193,6 +194,7 @@ builder.Services.AddScoped<IBusinessService, BusinessService>();
 builder.Services.AddScoped<IAssistantService, AssistantService>();
 builder.Services.AddScoped<IAssistantChatService, AssistantChatService>();
 builder.Services.AddScoped<IDocumentService, DocumentService>();
+builder.Services.AddScoped<IKnowledgeSearchService, KnowledgeSearchService>();
 
 // Uploaded files: local folder from configuration (Storage:RootPath), validated at startup.
 builder.Services.AddOptions<StorageSettings>()

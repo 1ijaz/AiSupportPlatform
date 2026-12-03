@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using AiSupport.Api.AI.VectorStore;
 using AiSupport.Api.Common.Storage;
 using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
@@ -24,6 +25,7 @@ public sealed class DocumentService(
     IFileStorage storage,
     ITenantContext tenant,
     IDocumentProcessingScheduler scheduler,
+    IVectorStore vectors,
     ILogger<DocumentService> logger) : IDocumentService
 {
     public async Task<DocumentResponse?> UploadAsync(
@@ -107,12 +109,28 @@ public sealed class DocumentService(
         if (document is null)
             return false;
 
-        // Row first (cascade removes its extracted text), then the file. A failed file delete only leaves an
-        // orphaned file behind, never a row without its file.
+        // Row first (cascade removes its text and chunk rows), then the file and the vectors. A failure after the
+        // row is gone only leaves an orphaned file or orphaned vectors behind: harmless, because search ignores
+        // vectors whose chunk row no longer exists. The reverse order could leave a row pointing at nothing.
         db.Documents.Remove(document);
         await db.SaveChangesAsync(cancellationToken);
         await DeleteFileQuietlyAsync(storage, document.StorageKey, logger);
+        await DeleteVectorsQuietlyAsync(
+            () => vectors.DeleteDocumentAsync(document.Id, CancellationToken.None), $"document {document.Id}", logger);
         return true;
+    }
+
+    internal static async Task DeleteVectorsQuietlyAsync(Func<Task> delete, string owner, ILogger logger)
+    {
+        try
+        {
+            await delete();
+        }
+        catch (Exception ex)
+        {
+            // Qdrant down: the user's delete still succeeded; the leftover vectors are unreachable (no chunk rows).
+            logger.LogWarning(ex, "Could not delete the vectors of {Owner}; they are now orphaned", owner);
+        }
     }
 
     internal static async Task DeleteFileQuietlyAsync(IFileStorage storage, string key, ILogger logger)

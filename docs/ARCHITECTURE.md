@@ -35,7 +35,7 @@ backend/
 │   │   ├── Auth/                  # ✅ register/login/me, JWT issuing (AuthService, JwtTokenService)
 │   │   ├── Businesses/            # ✅ GET/PUT /api/business (own business)
 │   │   ├── Assistants/            # ✅ CRUD /api/assistants
-│   │   ├── KnowledgeBase/         # ✅ upload + validation, Extraction/ (TXT/PDF/DOCX), Processing/ (Hangfire job); chunking + embeddings (Phase 6)
+│   │   ├── KnowledgeBase/         # ✅ upload + validation, Extraction/ (TXT/PDF/DOCX), Chunking/, Processing/ (Hangfire ingestion job), Search/ (semantic search)
 │   │   ├── Chat/                  # ✅ playground (JSON + SSE streaming); public customer chat (Phase 7)
 │   │   ├── Conversations/
 │   │   ├── Tools/                 # AI function-calling tools (Phase 9)
@@ -44,7 +44,7 @@ backend/
 │   └── AI/                        # ✅ AI plumbing, provider-agnostic: settings, error-translating IChatClient middleware, Ollama health check
 │       ├── AiServiceRegistration.cs   # ✅ the ONLY place that creates the Ollama client
 │       ├── Embeddings/            # ✅ ITextEmbedder (task prefixes, batching, size check), VectorMath (cosine similarity)
-│       ├── Retrieval/             # RAG: embed query → search Qdrant → build context
+│       ├── Retrieval/             # RAG for chat (Phase 7): builds on Features/KnowledgeBase/Search
 │       ├── VectorStore/           # ✅ IVectorStore + QdrantVectorStore (tenant from ITenantContext), QdrantCollectionInitializer
 │       └── Prompts/               # ✅ SystemPromptBuilder (identity, delimited business rules, platform rules)
 └── tests/
@@ -62,7 +62,7 @@ frontend/src/
 ├── api/          # ✅ httpClient.ts (the ONLY fetch caller) + one typed module per backend area (systemApi.ts, ...)
 ├── auth/         # ✅ AuthProvider, authContext (useAuth), RouteGuards (Protected/GuestOnly), tokenStorage
 ├── components/   # ✅ Layout, StatusMessage (Spinner, ErrorMessage)
-├── features/     # ✅ assistants/ (list + editor); knowledge-base/, chat/, conversations/, dashboard/ (as built)
+├── features/     # ✅ assistants/ (list, editor, playground, knowledge base + test search); chat/, conversations/, dashboard/ (as built)
 ├── pages/        # ✅ HomePage (protected), LoginPage, RegisterPage, NotFoundPage
 ├── routes.tsx    # ✅ createBrowserRouter route table
 └── main.tsx      # ✅ RouterProvider (from 'react-router/dom')

@@ -582,6 +582,22 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **Mutation checks:** skipping the stale-vector delete, or skipping the vector cleanup on failure, each made exactly the
   test for that rule fail.
 
+### Chunk 6.5: Deleting vectors & semantic search
+- **Deletes span three stores:** a document's row (PostgreSQL, cascading to text and chunk rows), its file (disk) and its
+  vectors (Qdrant). Order: database first, then file and vectors **best effort** (logged on failure). A leftover vector is
+  harmless because search drops hits whose chunk row is gone; the reverse order could leave rows pointing at nothing.
+  Deleting an assistant deletes its vectors by the `assistant_id` filter.
+- **Semantic search = retrieval, the "R" of RAG:** embed the question as a QUERY (`search_query: ` prefix), ask Qdrant for the
+  nearest chunks of this business AND assistant, then load their text from PostgreSQL (tenant filter a second time). Tested
+  end to end with the real model in Chrome: "Can I send my shoes back?" → the returns text (0.74) over shipping (0.45);
+  "How long does delivery take to Toronto?" → the shipping text (0.69), although it never says "Toronto" or "delivery take".
+  ~80 ms per search once the model is loaded.
+- **Scores aren't probabilities:** an unrelated chunk still scored 0.45–0.55. Phase 7 needs a minimum score (or "top-k only")
+  chosen by measuring real questions; that's Chunk 7.1/7.5's job.
+- **Why a search debugging tool first:** if the right chunk isn't retrieved, no prompt and no model can answer correctly.
+  Checking retrieval separately from generation is how RAG problems are diagnosed.
+- **POST for search**, not GET: free-text questions shouldn't end up in URLs, browser history and access logs.
+
 ---
 
 ## Part E: Interview Notes
@@ -629,6 +645,9 @@ The LLM is a **smart new support employee who knows nothing about your company**
   persistent queue (Hangfire/PostgreSQL here) survives restarts and gives visibility (dashboard) and retries.
 - *"How does multi-tenancy work in background jobs?"* There's no user token, so the job carries the tenant id recorded when it
   was enqueued and sets it explicitly for its own DI scope; the same filters and write guards then apply.
+- *"How do you debug a RAG system that gives wrong answers?"* Split it: first check retrieval on its own (are the right chunks
+  found, with what scores?), then generation (given the right chunks, is the answer right?). Fix chunking, embeddings or
+  thresholds for the first; prompts or the model for the second.
 - *"How do you keep a database and a vector store consistent?"* There's no shared transaction, so order the writes so that every
   failure leaves a harmless state (write vectors before marking Ready; on failure, delete them), make reprocessing idempotent
   (replace, don't append), share ids between the two, and make readers tolerate leftovers (ignore hits without a row).
