@@ -39,13 +39,23 @@ public sealed partial class LocalFileStorage(IOptions<StorageSettings> options) 
         File.Move(temp, path, overwrite: true);
     }
 
+    // FileShare.Delete (found by a test): the background job may be READING a file at the very moment the user
+    // deletes the document. Without it, Windows refuses the delete ("used by another process") and the file is
+    // orphaned. With it, the delete succeeds and the reader keeps its open handle until it's done.
     public Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken) =>
-        Task.FromResult<Stream>(new FileStream(PathFor(key), FileMode.Open, FileAccess.Read, FileShare.Read,
-            bufferSize: 81920, useAsync: true));
+        Task.FromResult<Stream>(new FileStream(PathFor(key), FileMode.Open, FileAccess.Read,
+            FileShare.Read | FileShare.Delete, bufferSize: 81920, useAsync: true));
 
     public Task DeleteAsync(string key, CancellationToken cancellationToken)
     {
-        File.Delete(PathFor(key));   // File.Delete doesn't throw when the file doesn't exist
+        try
+        {
+            File.Delete(PathFor(key));   // no error when the FILE doesn't exist...
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // ...but File.Delete throws when its FOLDER doesn't exist (found by a test). Gone either way.
+        }
         return Task.CompletedTask;
     }
 

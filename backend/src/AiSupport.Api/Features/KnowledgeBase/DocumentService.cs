@@ -3,6 +3,7 @@ using AiSupport.Api.Common.Storage;
 using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
+using AiSupport.Api.Features.KnowledgeBase.Processing;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiSupport.Api.Features.KnowledgeBase;
@@ -13,12 +14,16 @@ public interface IDocumentService
     Task<DocumentResponse?> UploadAsync(Guid assistantId, string fileName, Stream content, CancellationToken cancellationToken);
     Task<IReadOnlyList<DocumentResponse>?> ListAsync(Guid assistantId, CancellationToken cancellationToken);
     Task<bool> DeleteAsync(Guid assistantId, Guid documentId, CancellationToken cancellationToken);
+
+    // Queue the document for (re)processing, e.g. after a failure. null = not found.
+    Task<DocumentResponse?> ReprocessAsync(Guid assistantId, Guid documentId, CancellationToken cancellationToken);
 }
 
 public sealed class DocumentService(
     AppDbContext db,
     IFileStorage storage,
     ITenantContext tenant,
+    IDocumentProcessingScheduler scheduler,
     ILogger<DocumentService> logger) : IDocumentService
 {
     public async Task<DocumentResponse?> UploadAsync(
@@ -50,7 +55,37 @@ public sealed class DocumentService(
 
         logger.LogInformation("Stored document {DocumentId} ({Kind}, {SizeBytes} bytes) for assistant {AssistantId}",
             document.Id, kind, document.SizeBytes, assistantId);
+
+        // Text extraction happens in the background (Hangfire); the response says "Uploaded" and the UI polls.
+        TryEnqueue(document);
         return ToResponseCompiled(document);
+    }
+
+    public async Task<DocumentResponse?> ReprocessAsync(Guid assistantId, Guid documentId, CancellationToken cancellationToken)
+    {
+        var document = await db.Documents
+            .SingleOrDefaultAsync(d => d.Id == documentId && d.AssistantId == assistantId, cancellationToken);
+        if (document is null)
+            return null;
+
+        document.MarkQueued();
+        await db.SaveChangesAsync(cancellationToken);
+        TryEnqueue(document);
+        return ToResponseCompiled(document);
+    }
+
+    // The row is already committed. If queueing fails (Hangfire's storage unreachable), the document simply
+    // stays "Uploaded" and can be retried; the upload itself shouldn't fail because of it.
+    private void TryEnqueue(Document document)
+    {
+        try
+        {
+            scheduler.Enqueue(document.Id, document.BusinessId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not queue document {DocumentId} for processing", document.Id);
+        }
     }
 
     public async Task<IReadOnlyList<DocumentResponse>?> ListAsync(Guid assistantId, CancellationToken cancellationToken)

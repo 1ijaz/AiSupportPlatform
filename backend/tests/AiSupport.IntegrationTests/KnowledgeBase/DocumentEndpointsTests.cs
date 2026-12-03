@@ -168,8 +168,11 @@ public sealed class DocumentEndpointsTests(ApiFactory api)
 
         var response = await UploadAsync(client, assistantId, "huge.pdf", tooBig);
 
-        // 400 from our validator, or 413 if the request-size limit stops it earlier: refused either way.
-        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.BadRequest, HttpStatusCode.RequestEntityTooLarge });
+        // The form limit trips while reading the body; the action turns that into a readable 413
+        // (not MVC's generic 400 with a technical message: found by the 5.3 live test).
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(_ct);
+        Assert.Equal("The file is larger than 10 MB.", problem!.Detail);
         var list = await client.GetFromJsonAsync<List<DocumentResponse>>($"/api/assistants/{assistantId}/documents", Json, _ct);
         Assert.Empty(list!);
     }

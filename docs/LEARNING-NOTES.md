@@ -444,6 +444,37 @@ The LLM is a **smart new support employee who knows nothing about your company**
   exception = a bug.
 - **Tests build real files in code** (PdfPig's `PdfDocumentBuilder`, Open XML SDK) instead of committing binary fixtures.
 
+### Chunk 5.3: Background jobs with Hangfire & the document status lifecycle
+- **Why background work:** extraction (and later chunking + embedding on a CPU) can take seconds to minutes. The upload request
+  stores the file, **enqueues** a job and returns `Uploaded` at once; the UI polls until `Ready`/`Failed`.
+- **Hangfire + PostgreSQL storage:** a job is a *serialized method call* (type, method, arguments) stored as rows in the
+  `hangfire` schema (created by Hangfire on startup, not by EF migrations). Workers inside the API process poll for jobs, create
+  the job class from DI in **its own scope**, and run it. Queued work survives restarts; no Redis/RabbitMQ needed.
+  `QueuePollInterval` 2 s (default 15 s felt sluggish), 2 workers (CPU-bound work on a 4-core laptop that also runs the LLM).
+- **Job arguments are ids, never entities:** the job may run later, on another thread, after a restart; it loads fresh data.
+- **Tenancy without a request:** a job has no JWT, so `TenantContext.RunAs(businessId)` sets the tenant explicitly (the id was
+  recorded by the authenticated request that enqueued it). It refuses to switch tenants inside one scope or to override a token's
+  tenant. After that, query filters and the write guard work unchanged (tested: the text row is stamped with the right business
+  and invisible to others).
+- **Lifecycle:** `Uploaded → Processing → Ready | Failed(Error)`; **Retry** (`POST …/reprocess`, 202 Accepted) puts it back to
+  `Uploaded`. Automatic retries are **off**: most failures are about the file and would fail identically; the user decides.
+  Expected failures store a friendly reason; unexpected ones log details and store a generic message; a document deleted
+  mid-job (`DbUpdateConcurrencyException`) is ignored; shutdown mid-job resets the status and lets Hangfire re-run it.
+- **Idempotent reprocessing:** the extracted text is *replaced*, never duplicated (tested).
+- **Dashboard:** `/hangfire` in Development, local requests only (a browser can't send our JWT, so it's excluded from the
+  fallback policy and relies on Hangfire's localhost filter).
+- **Bugs found by testing in this chunk:**
+  - **Windows file locking:** deleting a document while the job was reading its file failed ("used by another process") and
+    orphaned the file. Fix: open readers with `FileShare.Delete`. Found by a test that failed only sometimes; then pinned down
+    with a deterministic unit test and a mutation check.
+  - `File.Delete` doesn't throw for a missing file, but **does** for a missing folder.
+  - **Upload limits:** an oversized body made MVC's form value provider fail *before* the action, giving a generic 400 with a
+    technical message under an empty field name. Fix: `[DisableFormValueModelBinding]` + read the form in the action →
+    **413 "The file is larger than 10 MB."**, for both "slightly" and "hugely" too large.
+- **Supply-chain hygiene:** Hangfire.Core's minimum Newtonsoft.Json (11.0.1) has a known high-severity vulnerability
+  (NU1903). The API only got 13.0.4 through a *private* design-time dependency, which doesn't flow to referencing projects, so the
+  test projects resolved 11.0.1. Fix: reference Newtonsoft.Json 13.0.4 directly. Treat NuGet audit warnings as real.
+
 ---
 
 ## Part E: Interview Notes

@@ -56,7 +56,13 @@ public sealed class Document : ITenantOwned
     public void AssignStorageKey(Guid businessId) =>
         StorageKey = $"{businessId:N}/{Id:N}{Kind.Extension()}";
 
-    // ── Status lifecycle (5.3): Uploaded → Processing → Ready | Failed; Failed/Ready → Processing on reprocess ──
+    // ── Status lifecycle (5.3): Uploaded → Processing → Ready | Failed; any → Uploaded when queued again ──
+
+    public void MarkQueued()
+    {
+        Status = DocumentStatus.Uploaded;
+        Error = null;
+    }
 
     public void MarkProcessing()
     {

@@ -3,20 +3,35 @@ using AiSupport.Api.Common.Auth;
 
 namespace AiSupport.Api.Common.Tenancy;
 
-// "Which business is this request acting for?" Answered ONLY from the validated JWT,
-// never from a route value, query string or request body that a caller could change.
+// "Which business is this unit of work acting for?"
+//   • HTTP requests: ONLY from the validated JWT, never from a route value, query string or body a caller could change.
+//   • Background jobs (Chunk 5.3): there's no request and no token, so the job states it explicitly with RunAs(),
+//     using the business id that was recorded when the job was enqueued by an authenticated request.
 public interface ITenantContext
 {
-    // null = no tenant (anonymous request, or a background job that hasn't set one).
+    // null = no tenant (anonymous request, or a job that hasn't called RunAs).
     // The EF query filters treat null as "see NOTHING", never as "see everything".
     Guid? BusinessId { get; }
 }
 
-// Reads the business_id claim of the current HTTP request's user.
-// Scoped (one per request); IHttpContextAccessor gives access to the request's HttpContext.
-public sealed class HttpTenantContext(IHttpContextAccessor httpContextAccessor) : ITenantContext
+// Scoped: one per HTTP request, and one per Hangfire job (Hangfire creates a DI scope for every job).
+public sealed class TenantContext(IHttpContextAccessor httpContextAccessor) : ITenantContext
 {
-    public Guid? BusinessId => FromPrincipal(httpContextAccessor.HttpContext?.User);
+    private Guid? _backgroundBusinessId;
+
+    public Guid? BusinessId => _backgroundBusinessId ?? FromPrincipal(httpContextAccessor.HttpContext?.User);
+
+    // For background work only. Refuses to switch tenants inside one scope: a job that first acted for business A
+    // and then for B would be exactly the cross-tenant bug the filters exist to prevent.
+    public void RunAs(Guid businessId)
+    {
+        if (businessId == Guid.Empty)
+            throw new ArgumentException("A tenant id is required.", nameof(businessId));
+        var current = BusinessId;
+        if (current is not null && current != businessId)
+            throw new TenantViolationException("This scope already acts for another business.");
+        _backgroundBusinessId = businessId;
+    }
 
     // Separate static method so it can be unit tested without an HttpContext.
     public static Guid? FromPrincipal(ClaimsPrincipal? user) =>

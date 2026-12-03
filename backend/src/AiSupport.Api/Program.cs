@@ -6,6 +6,9 @@ using AiSupport.Api.Common.OpenApi;
 using AiSupport.Api.Common.Storage;
 using AiSupport.Api.Features.KnowledgeBase;
 using AiSupport.Api.Features.KnowledgeBase.Extraction;
+using AiSupport.Api.Features.KnowledgeBase.Processing;
+using Hangfire;
+using Hangfire.PostgreSql;
 using System.Text.Json.Serialization;
 using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
@@ -125,7 +128,9 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 //     (later: customer messages, emails), which must never reach production logs.
 // Multi-tenancy: which business is this request for? (from the JWT's business_id claim)
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
+// One TenantContext per scope; ITenantContext (read-only) for everyone, TenantContext itself for jobs that call RunAs.
+builder.Services.AddScoped<TenantContext>();
+builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
@@ -198,6 +203,30 @@ builder.Services.AddSingleton<ITextExtractor, TxtExtractor>();
 builder.Services.AddSingleton<ITextExtractor, PdfExtractor>();
 builder.Services.AddSingleton<ITextExtractor, DocxExtractor>();
 builder.Services.AddSingleton<TextExtractorResolver>();
+
+// ── Background jobs (Hangfire, stored in PostgreSQL) ────────────────────────
+// Jobs are rows in PostgreSQL (schema "hangfire", created by Hangfire itself on startup), so queued work
+// survives restarts and needs no extra infrastructure such as Redis or RabbitMQ.
+builder.Services.AddHangfire(config => config
+    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+    .UseSimpleAssemblyNameTypeSerializer()
+    .UseRecommendedSerializerSettings()
+    .UsePostgreSqlStorage(
+        storage => storage.UseNpgsqlConnection(connectionString),
+        new PostgreSqlStorageOptions
+        {
+            SchemaName = "hangfire",
+            PrepareSchemaIfNecessary = true,
+            // How often idle workers check for new jobs. The default (15 s) would make a fresh upload sit in
+            // "Uploaded" noticeably long; 2 s is responsive and still cheap.
+            QueuePollInterval = TimeSpan.FromSeconds(2),
+        }));
+
+// The server that actually RUNS jobs, inside this API process. Two workers: extraction (and later embedding)
+// is CPU-heavy, and this 4-core laptop also runs the AI model; more workers would just compete for cores.
+builder.Services.AddHangfireServer(options => options.WorkerCount = 2);
+builder.Services.AddScoped<DocumentProcessingJob>();
+builder.Services.AddSingleton<IDocumentProcessingScheduler, HangfireDocumentProcessingScheduler>();
 
 // AUTHENTICATION = "who are you?" The JwtBearer handler reads "Authorization: Bearer <token>",
 // checks the signature, issuer, audience and expiry, and turns the claims into HttpContext.User.
@@ -302,6 +331,11 @@ if (app.Environment.IsDevelopment())
     // ...and Scalar renders it as an interactive API explorer at /scalar.
     // Development-only: we don't want to publish our API surface in production.
     app.MapScalarApiReference().AllowAnonymous();
+
+    // Hangfire dashboard at /hangfire: queued/processing/failed jobs, with exception details and retry buttons.
+    // A browser can't send our JWT to it, so it's opted out of the fallback policy; Hangfire's own default filter
+    // then allows LOCAL requests only (localhost). Development only, like Scalar.
+    app.MapHangfireDashboard("/hangfire").AllowAnonymous();
 }
 
 app.UseHttpsRedirection();
