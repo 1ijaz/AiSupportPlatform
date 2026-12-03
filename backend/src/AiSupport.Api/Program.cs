@@ -5,6 +5,7 @@ using AiSupport.Api.Common.Health;
 using AiSupport.Api.Common.OpenApi;
 using AiSupport.Api.Common.Storage;
 using AiSupport.Api.Features.KnowledgeBase;
+using AiSupport.Api.Features.KnowledgeBase.Chunking;
 using AiSupport.Api.Features.KnowledgeBase.Extraction;
 using AiSupport.Api.Features.KnowledgeBase.Processing;
 using Hangfire;
@@ -203,6 +204,13 @@ builder.Services.AddSingleton<ITextExtractor, TxtExtractor>();
 builder.Services.AddSingleton<ITextExtractor, PdfExtractor>();
 builder.Services.AddSingleton<ITextExtractor, DocxExtractor>();
 builder.Services.AddSingleton<TextExtractorResolver>();
+
+// Chunking (6.1): size/overlap from "Ai:Chunking"; the chunker is pure and stateless → singleton.
+builder.Services.AddOptions<ChunkingSettings>()
+    .Bind(builder.Configuration.GetSection(ChunkingSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddSingleton(sp => new TextChunker(sp.GetRequiredService<IOptions<ChunkingSettings>>().Value));
 
 // ── Background jobs (Hangfire, stored in PostgreSQL) ────────────────────────
 // Jobs are rows in PostgreSQL (schema "hangfire", created by Hangfire itself on startup), so queued work

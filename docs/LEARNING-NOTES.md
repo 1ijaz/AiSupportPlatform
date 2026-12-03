@@ -486,6 +486,32 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **Sequential uploads:** one file at a time keeps the order predictable and is gentler on a slow connection.
 - **Status language for users:** `Uploaded` is shown as "Queued"; failures show the stored reason plus a Retry button.
 
+### Chunk 6.1: Text chunking
+- **Why chunk before embedding?**
+  1. **Input limits:** embedding models read a limited number of tokens and silently drop the rest.
+  2. **Precision:** one vector for a whole document is a blurry average of every topic in it; a question about refunds should
+     match the refund *paragraph*.
+  3. **Prompt size:** at answer time (Phase 7) the matching chunks are pasted into the prompt; small chunks keep the prompt
+     short (faster on a CPU) and focused (less for the model to get confused by).
+- **The size trade-off:** small chunks = precise matches but little context each; large chunks = more context but fuzzier
+  matches and longer prompts. Default **1,200 characters (~300 tokens), overlap 200**, configurable in `Ai:Chunking`;
+  tuned against a small evaluation set in 7.5.
+- **Overlap:** the end of each chunk is repeated at the start of the next, so a sentence straddling a boundary appears whole in
+  at least one chunk. Costs some extra vectors (~20% here).
+- **Characters vs tokens:** models count tokens (≈ 4 characters of English), but counting exactly needs the model's tokenizer.
+  Characters are deterministic and free, and good enough when the model's limit (8,192 tokens for nomic-embed-text) is far
+  above the chunk size.
+- **Boundaries ("recursive" splitting):** cut at the best boundary in the second half of the window, preferring paragraph
+  break → line break → sentence end → space; hard-cut only a "word" longer than a chunk (a long URL), and never inside an
+  emoji (UTF-16 surrogate pair). The next chunk starts at a word start.
+- **Chunk position is kept** (`Index`, `StartOffset` into the extracted text) so answers can cite where they came from.
+- **Testing a pure algorithm:** example tests for each rule, plus a **property-style test**: 200 random texts (long words,
+  emoji, blank lines) must satisfy invariants (size limit, offsets point at the real text, trimmed, every non-space character
+  covered, always moving forward). **Mutation checks** showed the first paragraph test didn't really test the paragraph rule
+  (the line-break rule gave the same result), so the test was strengthened.
+- **Gotcha:** restoring a file with `Copy-Item` keeps its *old* timestamp, so MSBuild skips the rebuild and tests run against
+  stale code. Touch the file after restoring.
+
 ---
 
 ## Part E: Interview Notes
@@ -533,6 +559,9 @@ The LLM is a **smart new support employee who knows nothing about your company**
   persistent queue (Hangfire/PostgreSQL here) survives restarts and gives visibility (dashboard) and retries.
 - *"How does multi-tenancy work in background jobs?"* There's no user token, so the job carries the tenant id recorded when it
   was enqueued and sets it explicitly for its own DI scope; the same filters and write guards then apply.
+- *"How do you choose a chunk size for RAG?"* Balance precision (small) against context (large), respect the embedding model's
+  input limit, add overlap so ideas aren't cut in half, split on natural boundaries, and measure retrieval quality on real
+  questions rather than guessing.
 - *"Where should a SPA store a JWT?"* See Chunk 2.5 notes: memory (safest, lost on refresh), localStorage
   (survives refresh, readable by XSS), or an httpOnly cookie (not readable by JS, but needs CSRF protection).
 - *"Is a JWT encrypted?"* No, only signed (JWS). Anyone can decode the payload; the signature only proves integrity.

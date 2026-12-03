@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-03 · **Last completed chunk:** 5.4 (Phase 5 done) · **Next chunk:** 6.1 (awaiting approval)
+**Last updated:** 2026-12-03 · **Last completed chunk:** 6.1 · **Next chunk:** 6.2 (Phase 6 approved as a whole)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -29,7 +29,7 @@ Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: one commit per chunk.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -54,7 +54,7 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 committed after it.
 | `Features/Businesses/` | `GET/PUT /api/business` (own business via filter; no id in URL) |
 | `Features/Assistants/` | `/api/assistants` list/get/create (201 + Location)/update (PUT)/delete (204, `ExecuteDeleteAsync`); other tenants' ids → 404 |
 | `Features/Chat/` | `AssistantChatService` (system prompt + history → `IChatClient`); `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
-| `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`, status lifecycle; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
+| `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Chunking/` (`TextChunker` + `ChunkingSettings` from `Ai:Chunking`: 1,200 chars, 200 overlap, paragraph → line → sentence → word boundaries, `TextChunk(Index, StartOffset, Text)`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`, status lifecycle; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
 | `Features/Diagnostics/SystemController.cs` | `GET /api/system/info`; `GET /api/system/throw` (Dev only). `[AllowAnonymous]` |
 | `Program.cs` (Phase 5 parts) | Hangfire: PostgreSQL storage (schema `hangfire`, `QueuePollInterval` 2 s), `AddHangfireServer` with 2 workers, dashboard `/hangfire` mapped in Development with `.AllowAnonymous()` (Hangfire's default local-only filter applies); controllers serialize enums as strings (`JsonStringEnumConverter`) |
 | `appsettings.Development.json` | `Storage:RootPath` = `D:\Projects\AiSupportPlatform\.data\uploads` (`.data/` is git-ignored; required setting, no default) |
@@ -148,17 +148,12 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 6.1 (text chunking)
-1. A pure `TextChunker` (in `Features/KnowledgeBase/Chunking/` or `AI/Retrieval/`): split `DocumentContent.Text` into chunks
-   of ~N tokens/characters with overlap, preferring paragraph, then sentence, then word boundaries; never split mid-word;
-   keep the chunk's position (index, start offset) for citations later. Make size/overlap configurable (`Ai:Chunking`).
-2. Extensive unit tests: short text = 1 chunk; boundaries respected; overlap present; no empty chunks; very long words;
-   deterministic output.
-3. Explain: why chunk (embedding models have input limits; smaller chunks = more precise retrieval; overlap keeps context
-   across boundaries), the size trade-off, tokens vs characters.
-Then 6.2 needs an **embedding model** (`ollama pull` of a small embedding model; check sizes first: the network is slow,
-see memory note) and `IEmbeddingGenerator`; 6.3 the Qdrant client (`Qdrant.Client`, check the version matches Qdrant
-v1.20.2); 6.4 extend `DocumentProcessingJob` (extract → chunk → embed → upsert); 6.5 delete/reprocess vectors + search UI.
+## Exact next task: Chunk 6.2 (embeddings)
+The embedding model `nomic-embed-text` (274 MB, 768 dimensions) is already pulled. Register
+`IEmbeddingGenerator<string, Embedding<float>>` (OllamaSharp) in `AiServiceRegistration` (`Ai:EmbeddingModel`), with the
+nomic task prefixes (`search_document: ` / `search_query: `), a cosine-similarity helper with unit tests, and a dev-only
+similarity demo endpoint. Then 6.3 the Qdrant client (`Qdrant.Client`, check the version matches Qdrant v1.20.2); 6.4 extend
+`DocumentProcessingJob` (extract → chunk → embed → upsert); 6.5 delete/reprocess vectors + search UI.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
