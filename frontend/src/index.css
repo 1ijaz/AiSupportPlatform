@@ -96,6 +96,30 @@ button:disabled { opacity: 0.6; cursor: default; }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .page-header.start { justify-content: flex-start; }
 .header-action { margin-left: auto; }
+.header-links { display: flex; gap: 0.5rem; }
+
+/* Knowledge base */
+.knowledge-base { max-width: 900px; }
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  border: 2px dashed var(--border);
+  text-align: center;
+  margin-bottom: 1rem;
+}
+.drop-zone p { margin: 0; }
+.drop-zone.dragging { border-color: var(--accent); background: var(--bg); }
+.upload-list { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.upload-list li { display: flex; align-items: center; gap: 0.6rem; }
+.upload-rejected { color: var(--error-text); }
+.row-actions { white-space: nowrap; text-align: right; }
+.row-actions button + button { margin-left: 0.4rem; }
+.badge-ready { background: var(--success-bg); color: var(--success-text); }
+.badge-failed { background: var(--error-bg); color: var(--error-text); }
+.badge-uploaded, .badge-processing { background: var(--border); color: var(--muted); }
 
 /* Playground chat */
 .playground { max-width: 760px; }

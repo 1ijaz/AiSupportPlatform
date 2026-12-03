@@ -3,6 +3,7 @@ import { GuestOnlyRoute, ProtectedRoute } from './auth/RouteGuards'
 import { Layout } from './components/Layout'
 import { AssistantEditorPage } from './features/assistants/AssistantEditorPage'
 import { AssistantPlaygroundPage } from './features/assistants/AssistantPlaygroundPage'
+import { KnowledgeBasePage } from './features/assistants/KnowledgeBasePage'
 import { AssistantsListPage } from './features/assistants/AssistantsListPage'
 import { BusinessProfilePage } from './pages/BusinessProfilePage'
 import { HomePage } from './pages/HomePage'
@@ -36,6 +37,7 @@ export const router = createBrowserRouter([
           { path: 'assistants/new', element: <AssistantEditorPage /> },
           { path: 'assistants/:id', element: <AssistantEditorPage /> },
           { path: 'assistants/:id/playground', element: <AssistantPlaygroundPage /> },
+          { path: 'assistants/:id/knowledge', element: <KnowledgeBasePage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

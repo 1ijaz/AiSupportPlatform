@@ -102,6 +102,7 @@ dotnet run --project src/AiSupport.Api --launch-profile http
 | http://localhost:5080/health/live | Liveness: is the process up? (no dependency checks) |
 | http://localhost:5080/api/system/info | Sample JSON endpoint |
 | http://localhost:5080/scalar | Interactive API explorer (Development only) |
+| http://localhost:5080/hangfire | Background jobs dashboard (Development only, local requests only) |
 | http://localhost:5080/openapi/v1.json | OpenAPI document |
 
 HTTPS profile: `--launch-profile https` → https://localhost:7080.
@@ -159,3 +160,9 @@ automatically when it expires or the API rejects it.
 **Stop** cancels generation. Needs Ollama running with the configured model (`Ai:ChatModel`); otherwise the chat shows
 "AI service unavailable" and `/health` reports `ollama: Degraded`. On this CPU expect a first reply after ~4–7 s (the first
 request after a while also loads the model, ~45 s the very first time).
+
+**Knowledge base:** Assistants → open one → **Knowledge base**. Upload `.txt`, `.pdf` or `.docx` files (≤ 10 MB each).
+Text is extracted in the background (Hangfire, inside the API process); the list shows Queued → Processing → Ready / Failed
+(with the reason and a Retry button). Uploaded files are stored under `Storage:RootPath`
+(Development: `D:\Projects\AiSupportPlatform\.data\uploads`, git-ignored). Background jobs can be inspected at
+http://localhost:5080/hangfire (Development, local requests only). Scanned PDFs (images only) aren't supported (no OCR).

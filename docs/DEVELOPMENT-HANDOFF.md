@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-02 · **Last completed chunk:** 4.7 (Phase 4 done) · **Next chunk:** 5.1 (awaiting approval)
+**Last updated:** 2026-12-03 · **Last completed chunk:** 5.4 (Phase 5 done) · **Next chunk:** 6.1 (awaiting approval)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -21,12 +21,15 @@ Users can register a business, sign in, rename their business, and create/edit/a
 (name, welcome message, system prompt, public key). Every API endpoint requires a JWT unless marked public.
 Tenant isolation: query filters (reads) + SaveChanges guard (writes), both covered by tests.
 Phase 4: a business can chat with its own assistant in a **playground**: real local LLM via Ollama, streamed over SSE;
-Stop cancels generation inside Ollama. No documents/RAG yet; conversations are not stored yet.
+Stop cancels generation inside Ollama. Phase 5: each assistant has a **knowledge base**: upload TXT/PDF/DOCX (validated),
+text extracted in the background by Hangfire (Queued → Processing → Ready/Failed, Retry), stored in `document_contents`.
+Not yet used for answers (RAG = Phases 6–7); conversations are not stored yet.
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -36,20 +39,25 @@ those chunks were developed in parallel while models downloaded and touched the 
 | `Common/Configuration/` | `CorsSettings`, `QdrantSettings`, `JwtSettings` (options pattern, validated on start) |
 | `Common/Health/` | `PostgresHealthCheck`, `QdrantHealthCheck`, JSON `HealthResponseWriter`; `/health` (readiness) and `/health/live` |
 | `Common/Auth/AppClaimTypes.cs` | Custom claim name `business_id` |
-| `Common/Tenancy/` | `ITenantContext` + `HttpTenantContext` (from JWT; null when missing/invalid); `ITenantOwned` marker; `TenantViolationException` |
+| `Common/Tenancy/` | `ITenantContext` + `TenantContext` (from JWT; null when missing/invalid; `RunAs(businessId)` for background jobs, refuses tenant switches; registered scoped as itself + as `ITenantContext`); `ITenantOwned` marker; `TenantViolationException` |
+| `Common/Storage/` | `IFileStorage` + `LocalFileStorage` (`Storage:RootPath`; keys `{businessId:N}/{documentId:N}.ext`, regex allow-list + root check; temp-file-then-rename writes; readers use `FileShare.Delete`; delete tolerates missing file/folder) |
 | `Common/OpenApi/BearerSecuritySchemeTransformer.cs` | Bearer scheme in OpenAPI → auth box in Scalar |
 | `AI/` | `AiSettings` (`Ai` section); `AiServiceRegistration` (the only place creating `OllamaApiClient`; pipeline `UseLogging` → `ErrorTranslatingChatClient` → Ollama; `CreateChatOptions`: temperature, max tokens, `Reasoning.Effort = None` = thinking off); `OllamaHealthCheck` (Degraded when down / model not pulled); `AiUnavailableException`; `Prompts/SystemPromptBuilder` (identity → `<business_instructions>` → platform rules) |
 | `Domain/Business.cs`, `Domain/AppUser.cs` | Tenant entity (name invariants); `AppUser : IdentityUser<Guid>` with required `BusinessId` |
 | `Domain/Assistant.cs` | `ITenantOwned`; Name 2–100, Description ≤500 (blank → null), WelcomeMessage ≤500, SystemInstructions ≤4000, `IsActive` (new = draft), `PublicKey` (22-char Base64Url, unique), Created/UpdatedAtUtc. Validates everything, then assigns |
+| `Domain/Document.cs`, `Domain/DocumentContent.cs` | `Document` (`ITenantOwned`; AssistantId FK **cascade**; FileName ≤255 display-only; `Kind` Txt/Pdf/Docx; size; `StorageKey`; `Status` Uploaded/Processing/Ready/Failed + `Error`; char/page counts; enums stored as strings). `DocumentContent` (1:1 table `document_contents`, own `BusinessId`/`ITenantOwned`, `Text`, 2M-char cap) |
 | `Domain/DomainText.cs`, `DomainValidationException.cs` | Trim-then-validate helpers; exception carries the request field name |
 | `Data/AppDbContext.cs` | `IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>`; named `"Tenant"` query filter on `Business` and every `ITenantOwned`; `SaveChanges` overrides run `ApplyTenantRules()` (stamp BusinessId on insert; throw on no tenant / other tenant / moved row) |
 | `Data/Configurations/` | `BusinessConfiguration`, `AssistantConfiguration`, `IdentityConfigurations` (tables `users`, `roles`, ...; unique `ix_users_normalized_email`) |
-| `Data/Migrations/` | `InitialCreate`, `AddIdentity`, `AddAssistants` (all applied to the dev DB) |
+| `Data/Migrations/` | `InitialCreate`, `AddIdentity`, `AddAssistants`, `AddDocuments` (all applied to the dev DB). Hangfire creates its own `hangfire` schema at startup (not an EF migration) |
 | `Features/Auth/` | `AuthController` (register, login, me), `AuthService`, `JwtTokenService`, `AuthContracts` (DTOs) |
 | `Features/Businesses/` | `GET/PUT /api/business` (own business via filter; no id in URL) |
 | `Features/Assistants/` | `/api/assistants` list/get/create (201 + Location)/update (PUT)/delete (204, `ExecuteDeleteAsync`); other tenants' ids → 404 |
 | `Features/Chat/` | `AssistantChatService` (system prompt + history → `IChatClient`); `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
+| `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`, status lifecycle; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
 | `Features/Diagnostics/SystemController.cs` | `GET /api/system/info`; `GET /api/system/throw` (Dev only). `[AllowAnonymous]` |
+| `Program.cs` (Phase 5 parts) | Hangfire: PostgreSQL storage (schema `hangfire`, `QueuePollInterval` 2 s), `AddHangfireServer` with 2 workers, dashboard `/hangfire` mapped in Development with `.AllowAnonymous()` (Hangfire's default local-only filter applies); controllers serialize enums as strings (`JsonStringEnumConverter`) |
+| `appsettings.Development.json` | `Storage:RootPath` = `D:\Projects\AiSupportPlatform\.data\uploads` (`.data/` is git-ignored; required setting, no default) |
 | `appsettings.json` | `Cors`, `Qdrant`, `Jwt` (Issuer `AiSupport.Api`, Audience `AiSupport.Web`, 60 min), `RateLimiting:AuthRequestsPerMinute` 10, `Ai` (endpoint, `ChatModel` = `qwen3.5:2b-q4_K_M`, temperature 0.3, 512 max tokens, thinking off, 300 s timeout) |
 | `AiSupport.Api.http` | Ready-made requests incl. register → login → me → assistants |
 | `Properties/launchSettings.json` | Ports: http **5080**, https **7080** |
@@ -60,15 +68,20 @@ lockout 5 failures → 15 min (login answers 429); per-IP fixed window 10/min on
 a dummy hash check (timing); register inserts business + user in ONE `SaveChanges` (via UserManager on the same context).
 Login's business-name lookup is the only `IgnoreQueryFilters(["Tenant"])` (anonymous request, justified in a comment).
 
-### Tests, 94 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
+### Tests, 136 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
 - `tests/AiSupport.UnitTests` (no Docker): `Domain/BusinessTests`, `Domain/AssistantTests`, `Auth/JwtTokenServiceTests`
-  (`FakeTimeProvider`), `HttpTenantContextTests`, `AI/SystemPromptBuilderTests`, `AI/ErrorTranslatingChatClientTests`.
+  (`FakeTimeProvider`), `TenantContextTests` (incl. `RunAs`), `AI/SystemPromptBuilderTests`, `AI/ErrorTranslatingChatClientTests`,
+  `KnowledgeBase/TextExtractorTests` (real PDFs via PdfPig's `PdfDocumentBuilder`, real DOCX via Open XML SDK),
+  `Storage/LocalFileStorageTests` (temp folder; delete-while-reading regression, traversal keys).
 - `tests/AiSupport.IntegrationTests` (needs Docker): `Infrastructure/ApiFactory.cs` = `WebApplicationFactory<Program>` +
   Testcontainers `postgres:18`, environment `Testing`, config via `UseSetting`, migrations applied once (assembly fixture);
   `Infrastructure/TenantScopedDb` = AppDbContext for a chosen tenant (`api.CreateDbContext(tenant)`);
   `Infrastructure/FakeChatClient` replaces `IChatClient` (behaviour chosen by the message text: `[fail]`, `[fail-mid]`,
   otherwise echo; records each request's messages), and `Ai:OllamaEndpoint` points at a closed port.
-  Suites: Auth, Businesses, Assistants, Validation, Tenancy (isolation + write guard), Chat (playground incl. SSE).
+  Suites: Auth, Businesses, Assistants, Validation, Tenancy (isolation + write guard), Chat (playground incl. SSE),
+  KnowledgeBase (upload validation/limits/isolation; processing end to end with the REAL Hangfire server inside the test
+  host, polling until Ready/Failed). `Storage:RootPath` = a temp folder deleted on dispose; `Infrastructure/TestFiles` builds
+  TXT/PDF-header/DOCX files in code.
 - Mutation checks done: breaking the read filter fails 2 tests; disabling the write guard fails 10.
 
 ### Frontend (`frontend/src`)
@@ -80,7 +93,8 @@ Login's business-name lookup is the only `IgnoreQueryFilters(["Tenant"])` (anony
 | `auth/authContext.ts` | `AuthContext` + `useAuth()` (separate file for Fast Refresh) |
 | `auth/RouteGuards.tsx` | `ProtectedRoute` (→ /login with `state.from`), `GuestOnlyRoute` (→ /) |
 | `auth/tokenStorage.ts` | localStorage key `aisupport.auth` (`accessToken`, `expiresAtUtc`); trade-off documented |
-| `features/assistants/` | `AssistantsListPage` (table, badges, empty state); `AssistantEditorPage` (create/edit; keyed by id; counters, toggle, public key, confirmed delete, "Test in playground"); `AssistantPlaygroundPage` (`/assistants/:id/playground`: streaming chat, Stop via AbortController, per-reply stats, error bubbles) |
+| `features/assistants/` | `AssistantsListPage` (table, badges, empty state); `AssistantEditorPage` (create/edit; keyed by id; counters, toggle, public key, confirmed delete, links "Knowledge base" + "Test in playground"); `AssistantPlaygroundPage` (`/assistants/:id/playground`: streaming chat, Stop via AbortController, per-reply stats, error bubbles); `KnowledgeBasePage` (`/assistants/:id/knowledge`: drag & drop / multi-file picker, client checks, sequential uploads, rejected-file messages, status badges Queued/Processing/Ready/Failed, polling every 2 s while in progress, Retry, Delete) |
+| `api/documentsApi.ts` | list / upload (`FormData`, part "file") / reprocess / delete; `documentLimits`, `checkFileBeforeUpload`. `httpClient.postForm` sends FormData without forcing a Content-Type |
 | `pages/` | `HomePage` (protected), `LoginPage`, `RegisterPage`, `BusinessProfilePage`, `NotFoundPage` |
 | `routes.tsx`, `main.tsx` | Route table with guard layout routes; `AuthProvider` wraps `RouterProvider` |
 | `components/Layout.tsx` | Header shows business · email + Sign out, or Sign in / Register |
@@ -90,7 +104,9 @@ Backend: `Microsoft.AspNetCore.OpenApi` 10.0.12, `Scalar.AspNetCore` 3.4.0, `Npg
 `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 (→ EF Core 10.0.15), `Microsoft.EntityFrameworkCore.Design` 10.0.15,
 `EFCore.NamingConventions` 10.0.1, `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.12,
 `Microsoft.AspNetCore.Authentication.JwtBearer` 10.0.12, `Microsoft.Extensions.AI` 10.11.1 (stay on the 10.x line;
-11.x pulls .NET 11-era extension packages), `OllamaSharp` 5.5.2. ASP.NET Core packages are pinned to **10.0.12** to match
+11.x pulls .NET 11-era extension packages), `OllamaSharp` 5.5.2, `PdfPig` 0.1.16, `DocumentFormat.OpenXml` 3.5.1,
+`Hangfire.AspNetCore` 1.8.25, `Hangfire.PostgreSql` 1.21.1, `Newtonsoft.Json` 13.0.4 (direct reference ONLY to override
+Hangfire.Core's vulnerable 11.0.1 minimum in the test projects; NU1903). ASP.NET Core packages are pinned to **10.0.12** to match
 the installed runtime. Tests: `Microsoft.AspNetCore.Mvc.Testing` 10.0.12, `Testcontainers.PostgreSql` 4.17.0,
 `xunit.v3` 4.0.3, `xunit.runner.visualstudio` 4.0.1, `Microsoft.NET.Test.Sdk` 18.12.0,
 `Microsoft.Extensions.TimeProvider.Testing` 10.11.1 (unit tests).
@@ -101,6 +117,12 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Phase 5: `dotnet test` 136/136 (integration suite run 3× after the file-lock fix: stable). Live dev check: `hangfire` schema
+created, dashboard 200 locally, TXT upload Ready ~1 s later, 11 MB upload → 413 with a readable message (real Kestrel).
+Browser: knowledge base 10/10 (TXT + generated PDF → Ready with counts, damaged PDF → Failed + reason + Retry, client refuses
+.png and 11 MB, server refuses a renamed .exe, delete persists); assistants suite 11/11 (regression). The browser "Retry" check
+is weak (the row was already Failed); reprocessing is covered properly by integration tests. Dev DB and `.data/uploads` cleaned.
+
 Phase 4: `dotnet test` 94/94; frontend build + lint clean. Live with real Ollama: `/health` all Healthy; non-streaming
 reply ~6 s; streaming first token 0.5 s with a cached prompt prefix; browser playground 7/7 (streaming cursor, stats,
 follow-up with history, Stop keeps partial text) and "AI unavailable" 3/3 with Ollama stopped. Ollama's log confirms that
@@ -126,15 +148,17 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 5.1 (Document entity + upload API)
-1. `Domain/Document` (`ITenantOwned`): AssistantId (FK; decide cascade vs restrict and explain), original file name,
-   content type, size, stored file name (generated), status (Uploaded / Processing / Ready / Failed), error, timestamps.
-2. Local file storage behind `IFileStorage` (folder on D: from configuration, outside the web root, generated names,
-   per-business sub-folders); never trust the client's file name.
-3. `POST /api/assistants/{id}/documents` (multipart): validate extension + content type + **magic bytes** (PDF `%PDF`,
-   DOCX = ZIP `PK`), size limit (e.g. 10 MB via `[RequestSizeLimit]` + form limits); list + delete endpoints.
-4. Migration; integration tests (upload/list/delete, wrong type, too big, spoofed extension, other tenant → 404).
-5. Explain: why files aren't stored in the database, upload security, multipart/form-data. Update docs.
+## Exact next task: Chunk 6.1 (text chunking)
+1. A pure `TextChunker` (in `Features/KnowledgeBase/Chunking/` or `AI/Retrieval/`): split `DocumentContent.Text` into chunks
+   of ~N tokens/characters with overlap, preferring paragraph, then sentence, then word boundaries; never split mid-word;
+   keep the chunk's position (index, start offset) for citations later. Make size/overlap configurable (`Ai:Chunking`).
+2. Extensive unit tests: short text = 1 chunk; boundaries respected; overlap present; no empty chunks; very long words;
+   deterministic output.
+3. Explain: why chunk (embedding models have input limits; smaller chunks = more precise retrieval; overlap keeps context
+   across boundaries), the size trade-off, tokens vs characters.
+Then 6.2 needs an **embedding model** (`ollama pull` of a small embedding model; check sizes first: the network is slow,
+see memory note) and `IEmbeddingGenerator`; 6.3 the Qdrant client (`Qdrant.Client`, check the version matches Qdrant
+v1.20.2); 6.4 extend `DocumentProcessingJob` (extract → chunk → embed → upsert); 6.5 delete/reprocess vectors + search UI.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
@@ -145,4 +169,8 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
   offers actions it can't take. RAG (Phases 6–7) and tools (Phase 9) address this; the 4B model is more precise but
   2.6× slower.
 - Playground conversations are not stored (stateless; the client resends history). Persistence comes with Conversations.
-- Verify current stable versions of Qdrant.Client, Hangfire.PostgreSql and Microsoft Agent Framework when each is introduced.
+- Documents: no OCR (scanned PDFs fail with a clear message); headers/footers/comments of DOCX are skipped; a crash between
+  "file saved" and "row inserted", or a failed file delete, can leave an orphaned file in `.data/uploads` (harmless; a
+  cleanup job could sweep them). Processing jobs don't auto-retry (by design); users press Retry.
+- Hangfire dashboard is Development-only and local-only; production would need a real authorization filter.
+- Verify current stable versions of Qdrant.Client and Microsoft Agent Framework when each is introduced.

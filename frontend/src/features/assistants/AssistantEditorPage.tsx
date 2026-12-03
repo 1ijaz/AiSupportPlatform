@@ -123,9 +123,14 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
         <h1>{isNew ? 'New assistant' : loaded!.name}</h1>
         {!isNew && <StatusBadge active={loaded!.isActive} />}
         {!isNew && (
-          <Link className="button header-action" to={`/assistants/${id}/playground`}>
-            Test in playground
-          </Link>
+          <span className="header-action header-links">
+            <Link className="button" to={`/assistants/${id}/knowledge`}>
+              Knowledge base
+            </Link>
+            <Link className="button" to={`/assistants/${id}/playground`}>
+              Test in playground
+            </Link>
+          </span>
         )}
       </div>
 

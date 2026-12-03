@@ -27,7 +27,7 @@ backend/
 ├── AiSupport.slnx
 ├── src/AiSupport.Api/
 │   ├── Program.cs                 # DI registration, middleware pipeline
-│   ├── Common/                    # ✅ Errors/, Configuration/ (Cors, Qdrant, Jwt), Health/, Auth/ (claim names), Tenancy/, OpenApi/
+│   ├── Common/                    # ✅ Errors/, Configuration/ (Cors, Qdrant, Jwt), Health/, Auth/ (claim names), Tenancy/ (TenantContext + RunAs for jobs), OpenApi/, Storage/ (IFileStorage, LocalFileStorage)
 │   ├── Data/                      # ✅ AppDbContext, ✅ Configurations/ (IEntityTypeConfiguration), ✅ Migrations/
 │   ├── Domain/                    # entities with invariants: ✅ Business, AppUser, Assistant; Document, Conversation, ...
 │   ├── Features/
@@ -35,7 +35,7 @@ backend/
 │   │   ├── Auth/                  # ✅ register/login/me, JWT issuing (AuthService, JwtTokenService)
 │   │   ├── Businesses/            # ✅ GET/PUT /api/business (own business)
 │   │   ├── Assistants/            # ✅ CRUD /api/assistants
-│   │   ├── KnowledgeBase/         # upload, extraction, chunking, ingestion job
+│   │   ├── KnowledgeBase/         # ✅ upload + validation, Extraction/ (TXT/PDF/DOCX), Processing/ (Hangfire job); chunking + embeddings (Phase 6)
 │   │   ├── Chat/                  # ✅ playground (JSON + SSE streaming); public customer chat (Phase 7)
 │   │   ├── Conversations/
 │   │   ├── Tools/                 # AI function-calling tools (Phase 9)
@@ -97,5 +97,5 @@ frontend/src/
 - Vector search is always filtered by `business_id`, so the AI can never "see" another tenant's documents.
 - AI tools (Phase 9) are typed C# methods with validated arguments. The AI *requests* an action; the backend decides whether to do it.
 - System prompts / internal instructions are never returned to the public chat endpoint.
-- Uploads: extension + content-type + magic-byte checks, size limit, stored outside web root under generated names.
+- Uploads: size limits (413), extension allow-list + magic-byte checks (client Content-Type ignored), stored outside the web root under generated per-business names with a path-traversal guard; extraction limits (pages, characters, zip-bomb guard).
 - Retrieved document text is treated as **untrusted data** in prompts (prompt-injection awareness).

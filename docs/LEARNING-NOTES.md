@@ -475,6 +475,17 @@ The LLM is a **smart new support employee who knows nothing about your company**
   (NU1903). The API only got 13.0.4 through a *private* design-time dependency, which doesn't flow to referencing projects, so the
   test projects resolved 11.0.1. Fix: reference Newtonsoft.Json 13.0.4 directly. Treat NuGet audit warnings as real.
 
+### Chunk 5.4: Knowledge base UI
+- **Uploading from the browser:** `FormData` + `fetch`. Don't set `Content-Type` yourself: the browser adds
+  `multipart/form-data; boundary=…`, and without the boundary the server can't split the parts. `httpClient` now sets JSON
+  content type only for string bodies.
+- **Client checks are UX, the server decides:** extension and 10 MB are checked before uploading (instant feedback, no wasted
+  upload on a slow connection), but a renamed `.exe` passes the client and is refused by the server's magic-byte check (tested).
+- **Polling for background work:** while any document is Queued/Processing, the list is re-read every 2 s; polling stops when all
+  are Ready/Failed. Simple and robust; server push (SSE/SignalR) would avoid the requests but adds moving parts.
+- **Sequential uploads:** one file at a time keeps the order predictable and is gentler on a slow connection.
+- **Status language for users:** `Uploaded` is shown as "Queued"; failures show the stored reason plus a Retry button.
+
 ---
 
 ## Part E: Interview Notes
@@ -515,6 +526,13 @@ The LLM is a **smart new support employee who knows nothing about your company**
   Mitigations: never let clients send system messages, delimit untrusted content, state that it's data, keep rules at the end,
   limit what the model can do (no secrets in prompts, tools validated by the backend), and test with attack prompts.
 - *"Quantization?"* Fewer bits per weight → smaller, faster model with a small quality loss; the usual trade-off for CPU inference.
+- *"How do you secure file uploads?"* Size limits before buffering, extension allow-list, content (magic-byte) validation, never
+  trust the client's file name or Content-Type, generated storage names outside the web root, path-traversal checks, and
+  processing in the background with limits (pages, characters, zip-bomb guards).
+- *"Why a background job queue?"* Slow or failure-prone work (parsing, embeddings, emails) shouldn't block a request; a
+  persistent queue (Hangfire/PostgreSQL here) survives restarts and gives visibility (dashboard) and retries.
+- *"How does multi-tenancy work in background jobs?"* There's no user token, so the job carries the tenant id recorded when it
+  was enqueued and sets it explicitly for its own DI scope; the same filters and write guards then apply.
 - *"Where should a SPA store a JWT?"* See Chunk 2.5 notes: memory (safest, lost on refresh), localStorage
   (survives refresh, readable by XSS), or an httpOnly cookie (not readable by JS, but needs CSRF protection).
 - *"Is a JWT encrypted?"* No, only signed (JWS). Anyone can decode the payload; the signature only proves integrity.

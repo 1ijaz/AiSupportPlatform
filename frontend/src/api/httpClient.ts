@@ -55,7 +55,9 @@ async function send(path: string, init: RequestInit = {}, accept = 'application/
   const token = getAccessToken()
   const headers = new Headers(init.headers)
   headers.set('Accept', accept)
-  if (init.body !== undefined) headers.set('Content-Type', 'application/json')
+  // JSON bodies are strings. For FormData (file uploads) we must NOT set Content-Type: the browser sets
+  // "multipart/form-data; boundary=..." itself, and the boundary is what separates the parts.
+  if (typeof init.body === 'string') headers.set('Content-Type', 'application/json')
   // "Bearer <token>" is how the JwtBearer middleware on the server finds the token.
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
@@ -157,5 +159,7 @@ export const httpClient = {
   put: <T>(path: string, body: unknown, signal?: AbortSignal) =>
     request<T>(path, { method: 'PUT', body: JSON.stringify(body), signal }),
   delete: (path: string, signal?: AbortSignal) => request<void>(path, { method: 'DELETE', signal }),
+  postForm: <T>(path: string, form: FormData, signal?: AbortSignal) =>
+    request<T>(path, { method: 'POST', body: form, signal }),
   postStream,
 }

@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 4 complete (4.1–4.7): local AI chat with streaming works. Awaiting approval to start **Chunk 5.1**.
+**Current status:** Phase 5 complete (5.1–5.4): documents upload, background text extraction and knowledge base UI. Awaiting approval to start **Chunk 6.1**.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -43,7 +43,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 5.1 `Document` entity + local file storage + upload API with validation (type, size, magic bytes)
 - ✅ 5.2 Text extractors: TXT, PDF (PdfPig), DOCX (OpenXml) behind `ITextExtractor`
 - ✅ 5.3 Hangfire with PostgreSQL storage + dashboard; background processing job; document status lifecycle
-- ⬜ 5.4 Knowledge base UI: upload, list with status, delete
+- ✅ 5.4 Knowledge base UI: upload, list with status, delete
 
 ## Phase 6: Embeddings & Qdrant
 - ⬜ 6.1 Text chunking (size + overlap) with unit tests. *Concept: why chunk*
