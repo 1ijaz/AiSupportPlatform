@@ -43,6 +43,7 @@ backend/
 │   │   └── Analytics/
 │   └── AI/                        # ✅ AI plumbing, provider-agnostic: settings, error-translating IChatClient middleware, Ollama health check
 │       ├── AiServiceRegistration.cs   # ✅ the ONLY place that creates the Ollama client
+│       ├── Embeddings/            # ✅ ITextEmbedder (task prefixes, batching, size check), VectorMath (cosine similarity)
 │       ├── Retrieval/             # RAG: embed query → search Qdrant → build context
 │       ├── VectorStore/           # Qdrant wrapper
 │       └── Prompts/               # ✅ SystemPromptBuilder (identity, delimited business rules, platform rules)

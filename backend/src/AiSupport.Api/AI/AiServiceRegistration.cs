@@ -1,3 +1,4 @@
+using AiSupport.Api.AI.Embeddings;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
@@ -38,6 +39,18 @@ public static class AiServiceRegistration
             })
             .UseLogging()
             .Use(inner => new ErrorTranslatingChatClient(inner));
+
+        // The embedding pipeline, built the same way. A second OllamaApiClient (cheap: it shares the HttpClient
+        // configuration) whose default model is the EMBEDDING model.
+        services.AddEmbeddingGenerator(sp =>
+            {
+                var settings = sp.GetRequiredService<IOptions<AiSettings>>().Value;
+                var http = sp.GetRequiredService<IHttpClientFactory>().CreateClient(OllamaHealthCheck.HttpClientName);
+                return new OllamaApiClient(http, settings.EmbeddingModel);
+            })
+            .UseLogging()
+            .Use(inner => new ErrorTranslatingEmbeddingGenerator(inner));
+        services.AddSingleton<ITextEmbedder, TextEmbedder>();
 
         return services;
     }

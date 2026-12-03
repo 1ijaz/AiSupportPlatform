@@ -59,10 +59,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             services.RemoveAll<IChatClient>();
             services.AddSingleton<IChatClient>(FakeChat);
+            services.RemoveAll<IEmbeddingGenerator<string, Embedding<float>>>();
+            services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(FakeEmbeddings);
         });
     }
 
     public FakeChatClient FakeChat { get; } = new();
+
+    public FakeEmbeddingGenerator FakeEmbeddings { get; } = new();
 
     public string StorageRoot { get; } = Path.Combine(Path.GetTempPath(), "aisupport-tests", Guid.NewGuid().ToString("N"));
 

@@ -82,9 +82,11 @@ AiSupportPlatform/
    .\OllamaSetup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Ollama\app
    # Quit and restart "Ollama" from the tray if it was already running, so it sees OLLAMA_MODELS.
    ollama pull qwen3.5:2b-q4_K_M        # the default chat model (Ai:ChatModel in appsettings.json)
+   ollama pull nomic-embed-text         # the embedding model, 274 MB (Ai:EmbeddingModel)
    ollama run qwen3.5:2b-q4_K_M "Say hello in one sentence."
    ```
-   Check: http://localhost:11434/api/version answers, and `/health` shows `ollama: Healthy`.
+   Check: http://localhost:11434/api/version answers, and `/health` shows `ollama: Healthy` (it names any model that
+   still needs pulling).
    Ollama's log (`%LOCALAPPDATA%\Ollama\server.log`) prints the `OLLAMA_MODELS` path it uses.
    Compare models on this machine: `node tools/benchmark-models.mjs <model> <model>` (speed + answer quality).
 
@@ -121,6 +123,11 @@ dotnet user-secrets list
 (health, system info, register, login). Get a token from `POST /api/auth/register` or `POST /api/auth/login`;
 `GET /api/auth/me` returns the current user and business. In Scalar, paste the token into the Bearer auth box.
 Auth endpoints are rate limited (10 requests/minute per IP); 5 wrong passwords lock an account for 15 minutes.
+
+**Embeddings demo:** `POST /api/diagnostics/similarity` (signed in) with `{"query": "...", "texts": ["...", "..."]}`
+returns each text's cosine similarity to the query, ranked, using the real embedding model. Good for building intuition:
+"Can I send my shoes back?" scores ~0.73 against "Unworn shoes can be returned within 30 days" but ~0.36 against
+"The capital of France is Paris".
 
 **Errors** are always returned as ProblemDetails JSON (`title`, `detail`, `status`, `traceId`).
 `GET /api/system/throw` (Development only) demonstrates this.

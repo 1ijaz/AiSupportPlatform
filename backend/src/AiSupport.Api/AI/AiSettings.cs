@@ -35,5 +35,22 @@ public sealed class AiSettings
     [Range(10, 900)]
     public int RequestTimeoutSeconds { get; init; } = 300;
 
+    // ── Embeddings (Phase 6) ──
+    // The Ollama model that turns text into vectors, e.g. "nomic-embed-text". Separate from ChatModel: embedding
+    // models are small and specialised; they can't chat, and chat models make poor embeddings.
+    [Required]
+    public string EmbeddingModel { get; init; } = "";
+
+    // Length of each vector the model produces (768 for nomic-embed-text). The vector database collection is created
+    // with this size, so changing the model means re-embedding every document.
+    [Range(32, 8192)]
+    public int EmbeddingDimensions { get; init; } = 768;
+
+    // Some embedding models are trained with a "task prefix" that tells them what the text is for. nomic-embed-text
+    // expects "search_document: " on stored chunks and "search_query: " on questions; leaving them out measurably
+    // lowers retrieval quality. Other models (e.g. all-minilm) want none: set both to "".
+    public string EmbeddingDocumentPrefix { get; init; } = "";
+    public string EmbeddingQueryPrefix { get; init; } = "";
+
     public Uri OllamaUri => new(OllamaEndpoint);
 }

@@ -512,6 +512,29 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - **Gotcha:** restoring a file with `Copy-Item` keeps its *old* timestamp, so MSBuild skips the rebuild and tests run against
   stale code. Touch the file after restoring.
 
+### Chunk 6.2: Embeddings & vector similarity
+- **An embedding** is a fixed-length list of numbers (768 for `nomic-embed-text`) produced by a model trained so that texts
+  with similar *meaning* get vectors pointing in similar *directions*. "Can I send my shoes back?" and "Unworn shoes can be
+  returned within 30 days" share almost no words, yet score 0.73; "The capital of France is Paris" scores 0.36.
+- **Cosine similarity** = cos(angle) = (a·b) / (|a|·|b|): 1 same direction, 0 unrelated, −1 opposite. Length is ignored,
+  only direction counts. nomic-embed-text returns **unit-length** vectors, so cosine = plain dot product (cheaper; vector
+  databases exploit this). Written by hand in `VectorMath` for learning; `TensorPrimitives.CosineSimilarity` is the fast version.
+- **Scores are relative, not absolute:** even an unrelated sentence scored ~0.36, not 0. A fixed "relevance threshold" must be
+  chosen by measuring on real questions (7.1/7.5), and differs per model.
+- **Embedding model ≠ chat model:** small (274 MB vs 1.9 GB), fast (~0.07–0.2 s per text on this CPU once loaded), can't chat.
+  Changing the embedding model means **re-embedding everything**: vectors from different models aren't comparable, and the
+  dimension may differ (we check the size of every vector against `Ai:EmbeddingDimensions` and fail loudly).
+- **Task prefixes:** nomic-embed-text was trained with `search_document: ` on stored text and `search_query: ` on questions
+  (asymmetric search: short question vs long passage). Configurable (`Ai:EmbeddingDocumentPrefix/QueryPrefix`), empty for
+  models that don't use them. **Experiment:** in one 5-sentence example the prefixes *narrowed* the gap between the right
+  answer and the runner-up (0.20 vs 0.27 without). One example proves nothing; we follow the model card and will measure on the
+  evaluation set in 7.5. Lesson: verify recommendations with your own data.
+- **Same abstraction pattern as chat:** `IEmbeddingGenerator<string, Embedding<float>>` from M.E.AI, implemented by OllamaSharp,
+  wrapped in middleware (`UseLogging`, `ErrorTranslatingEmbeddingGenerator` → 503). Our `ITextEmbedder` adds app vocabulary
+  (document vs query), batching (16 texts per request) and the size check. Integration tests swap in a deterministic
+  **bag-of-words fake** (hashed word counts), so "refund" still finds the refund text without Ollama.
+- **Health check** now verifies both models are pulled and names the missing one with the exact `ollama pull` command.
+
 ---
 
 ## Part E: Interview Notes
@@ -559,6 +582,9 @@ The LLM is a **smart new support employee who knows nothing about your company**
   persistent queue (Hangfire/PostgreSQL here) survives restarts and gives visibility (dashboard) and retries.
 - *"How does multi-tenancy work in background jobs?"* There's no user token, so the job carries the tenant id recorded when it
   was enqueued and sets it explicitly for its own DI scope; the same filters and write guards then apply.
+- *"What is an embedding and how do you compare two?"* A vector from a model trained so similar meanings point the same way;
+  compare with cosine similarity (dot product for unit vectors). Scores are relative to the model, so thresholds are measured,
+  not guessed; and you can never mix vectors from different models.
 - *"How do you choose a chunk size for RAG?"* Balance precision (small) against context (large), respect the embedding model's
   input limit, add overlap so ideas aren't cut in half, split on natural boundaries, and measure retrieval quality on real
   questions rather than guessing.

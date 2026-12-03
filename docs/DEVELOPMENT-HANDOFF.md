@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-03 · **Last completed chunk:** 6.1 · **Next chunk:** 6.2 (Phase 6 approved as a whole)
+**Last updated:** 2026-12-03 · **Last completed chunk:** 6.2 · **Next chunk:** 6.3 (Phase 6 approved as a whole)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -42,7 +42,7 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: on
 | `Common/Tenancy/` | `ITenantContext` + `TenantContext` (from JWT; null when missing/invalid; `RunAs(businessId)` for background jobs, refuses tenant switches; registered scoped as itself + as `ITenantContext`); `ITenantOwned` marker; `TenantViolationException` |
 | `Common/Storage/` | `IFileStorage` + `LocalFileStorage` (`Storage:RootPath`; keys `{businessId:N}/{documentId:N}.ext`, regex allow-list + root check; temp-file-then-rename writes; readers use `FileShare.Delete`; delete tolerates missing file/folder) |
 | `Common/OpenApi/BearerSecuritySchemeTransformer.cs` | Bearer scheme in OpenAPI → auth box in Scalar |
-| `AI/` | `AiSettings` (`Ai` section); `AiServiceRegistration` (the only place creating `OllamaApiClient`; pipeline `UseLogging` → `ErrorTranslatingChatClient` → Ollama; `CreateChatOptions`: temperature, max tokens, `Reasoning.Effort = None` = thinking off); `OllamaHealthCheck` (Degraded when down / model not pulled); `AiUnavailableException`; `Prompts/SystemPromptBuilder` (identity → `<business_instructions>` → platform rules) |
+| `AI/` | `AiSettings` (`Ai` section); `AiServiceRegistration` (the only place creating `OllamaApiClient`; pipeline `UseLogging` → `ErrorTranslatingChatClient` → Ollama; `CreateChatOptions`: temperature, max tokens, `Reasoning.Effort = None` = thinking off); `IEmbeddingGenerator` pipeline (`UseLogging` → `ErrorTranslatingEmbeddingGenerator` → Ollama, model `Ai:EmbeddingModel`); `AiErrorTranslation` (shared provider-error mapping); `Embeddings/` (`ITextEmbedder`/`TextEmbedder`: document/query task prefixes, batches of 16, vector-size check against `Ai:EmbeddingDimensions`; `VectorMath.CosineSimilarity`); `OllamaHealthCheck` (Degraded when down / chat or embedding model not pulled); `AiUnavailableException`; `Prompts/SystemPromptBuilder` (identity → `<business_instructions>` → platform rules) |
 | `Domain/Business.cs`, `Domain/AppUser.cs` | Tenant entity (name invariants); `AppUser : IdentityUser<Guid>` with required `BusinessId` |
 | `Domain/Assistant.cs` | `ITenantOwned`; Name 2–100, Description ≤500 (blank → null), WelcomeMessage ≤500, SystemInstructions ≤4000, `IsActive` (new = draft), `PublicKey` (22-char Base64Url, unique), Created/UpdatedAtUtc. Validates everything, then assigns |
 | `Domain/Document.cs`, `Domain/DocumentContent.cs` | `Document` (`ITenantOwned`; AssistantId FK **cascade**; FileName ≤255 display-only; `Kind` Txt/Pdf/Docx; size; `StorageKey`; `Status` Uploaded/Processing/Ready/Failed + `Error`; char/page counts; enums stored as strings). `DocumentContent` (1:1 table `document_contents`, own `BusinessId`/`ITenantOwned`, `Text`, 2M-char cap) |
@@ -56,6 +56,7 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: on
 | `Features/Chat/` | `AssistantChatService` (system prompt + history → `IChatClient`); `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
 | `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Chunking/` (`TextChunker` + `ChunkingSettings` from `Ai:Chunking`: 1,200 chars, 200 overlap, paragraph → line → sentence → word boundaries, `TextChunk(Index, StartOffset, Text)`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`, status lifecycle; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
 | `Features/Diagnostics/SystemController.cs` | `GET /api/system/info`; `GET /api/system/throw` (Dev only). `[AllowAnonymous]` |
+| `Features/Diagnostics/SimilarityController.cs` | `POST /api/diagnostics/similarity` (signed in): query + ≤ 10 texts → ranked cosine similarities with the real embedding model |
 | `Program.cs` (Phase 5 parts) | Hangfire: PostgreSQL storage (schema `hangfire`, `QueuePollInterval` 2 s), `AddHangfireServer` with 2 workers, dashboard `/hangfire` mapped in Development with `.AllowAnonymous()` (Hangfire's default local-only filter applies); controllers serialize enums as strings (`JsonStringEnumConverter`) |
 | `appsettings.Development.json` | `Storage:RootPath` = `D:\Projects\AiSupportPlatform\.data\uploads` (`.data/` is git-ignored; required setting, no default) |
 | `appsettings.json` | `Cors`, `Qdrant`, `Jwt` (Issuer `AiSupport.Api`, Audience `AiSupport.Web`, 60 min), `RateLimiting:AuthRequestsPerMinute` 10, `Ai` (endpoint, `ChatModel` = `qwen3.5:2b-q4_K_M`, temperature 0.3, 512 max tokens, thinking off, 300 s timeout) |
@@ -143,17 +144,19 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
   Docker Desktop doesn't always run after a reboot: start it before integration tests (`docker info`).
 - **Ollama 0.40.19** installed to `D:\Ollama\app` (per-user, Inno Setup `/DIR`); user env `OLLAMA_MODELS=D:\Ollama\models`
   (confirmed in `%LOCALAPPDATA%\Ollama\server.log`); runs from the tray at login on `localhost:11434`. Models:
-  `qwen3.5:2b-q4_K_M` (default, 1.9 GB, ~14 tok/s) and `qwen3.5:4b` (3.3 GB, ~6.7 tok/s). CPU only (iGPU skipped).
+  `qwen3.5:2b-q4_K_M` (default, 1.9 GB, ~14 tok/s), `qwen3.5:4b` (3.3 GB, ~6.7 tok/s) and the embedding model
+  `nomic-embed-text` (274 MB, 768 dims). CPU only (iGPU skipped).
 - Internet here is slow and flaky (~1 MB/s, occasional EOF): large downloads need retries or parallel range requests.
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 6.2 (embeddings)
-The embedding model `nomic-embed-text` (274 MB, 768 dimensions) is already pulled. Register
-`IEmbeddingGenerator<string, Embedding<float>>` (OllamaSharp) in `AiServiceRegistration` (`Ai:EmbeddingModel`), with the
-nomic task prefixes (`search_document: ` / `search_query: `), a cosine-similarity helper with unit tests, and a dev-only
-similarity demo endpoint. Then 6.3 the Qdrant client (`Qdrant.Client`, check the version matches Qdrant v1.20.2); 6.4 extend
-`DocumentProcessingJob` (extract → chunk → embed → upsert); 6.5 delete/reprocess vectors + search UI.
+## Exact next task: Chunk 6.3 (Qdrant client wrapper)
+Add `Qdrant.Client` **1.20.0** (matches the Qdrant 1.20.2 container; gRPC port 6334 from `QdrantSettings`). Behind a small
+interface (`AI/VectorStore/`): ensure one collection `document_chunks` (size `Ai:EmbeddingDimensions`, cosine) with payload
+indexes on `business_id`, `assistant_id`, `document_id`; upsert points; search filtered by `business_id` (+ assistant);
+delete by document filter. Integration tests need a Qdrant Testcontainer (image `qdrant/qdrant:v1.20.2`, pulled already for
+compose). Then 6.4 extend `DocumentProcessingJob` (extract → chunk → embed → upsert, chunk rows in PostgreSQL); 6.5
+delete/reprocess vectors + semantic search debug endpoint + UI.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
