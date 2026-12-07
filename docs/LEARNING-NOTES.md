@@ -598,6 +598,27 @@ The LLM is a **smart new support employee who knows nothing about your company**
   Checking retrieval separately from generation is how RAG problems are diagnosed.
 - **POST for search**, not GET: free-text questions shouldn't end up in URLs, browser history and access logs.
 
+### Chunk 7.1: Retrieval & measuring it
+- **The retriever** (`AI/Retrieval/KnowledgeRetriever`) is the piece the chat will call: question → query embedding → Qdrant
+  (this business + assistant) → keep the top **K** with score ≥ **MinScore** → chunk text and file names from PostgreSQL. Test search
+  now uses the same code, and marks the chunks the assistant would actually use ("used for answers"), so what you test is
+  what the chat gets.
+- **A test set before tuning:** `samples/knowledge-base` is a small fictional business (6 documents in TXT/PDF/DOCX) and
+  `eval-questions.json` lists customer questions with the document that answers them, plus 5 questions the documents
+  can't answer. `tools/evaluate-rag.mjs retrieval` uploads them through the real API and measures:
+  - **hit@k**: is the right document among the first k results? **MRR** (mean reciprocal rank): 1 if it's first, ½ if second…
+  - Result with `nomic-embed-text`: hit@1 **89%**, hit@4 **100%**, MRR **0.94**. The misses at rank 1 were reasonable
+    (an exchange question matched the sizing guide; "gift card expiry" matched the rewards document, which also mentions gift cards).
+- **The surprise: no threshold separates "answerable" from "not answerable".** Right chunks scored 0.55–0.86; the best
+  chunk for unanswerable questions scored 0.52–0.71 ("Do you have a store in London?" → 0.71, because the stores paragraph is
+  about the same topic). At 0.6, one real question would lose its answer (the phone number one, 0.55) and 3 of 5 unanswerable
+  ones would still get context. Similarity measures **topic**, not whether the answer is there.
+- **Decision:** MinScore = 0.5 (drops only clearly unrelated text; every answerable question keeps its chunk), TopK = 4
+  (hit@4 = 100%). Deciding "the answer isn't here" is the **prompt's** job (7.2): the model reads the chunks and must say it
+  doesn't have that information. Thresholds are a cheap first filter, not a correctness guarantee.
+- **Why measure through the real API?** It exercises extraction (PDF/DOCX), chunking, embedding and search exactly as
+  customers will hit them; a notebook experiment on raw text could hide problems in the pipeline.
+
 ---
 
 ## Part E: Interview Notes
@@ -645,6 +666,11 @@ The LLM is a **smart new support employee who knows nothing about your company**
   persistent queue (Hangfire/PostgreSQL here) survives restarts and gives visibility (dashboard) and retries.
 - *"How does multi-tenancy work in background jobs?"* There's no user token, so the job carries the tenant id recorded when it
   was enqueued and sets it explicitly for its own DI scope; the same filters and write guards then apply.
+- *"How do you evaluate retrieval?"* A labelled question set (question → document that answers it, plus unanswerable ones),
+  then hit@k (right document in the top k), MRR (how high it ranks), and the score distributions of answerable vs unanswerable
+  questions to choose thresholds. Re-run it whenever chunking, the embedding model or prefixes change.
+- *"Can a similarity threshold detect that the answer isn't in the documents?"* Not reliably: similarity measures topic. Use the
+  threshold to drop clearly unrelated text, and let the grounded prompt make the model say "I don't have that information".
 - *"How do you debug a RAG system that gives wrong answers?"* Split it: first check retrieval on its own (are the right chunks
   found, with what scores?), then generation (given the right chunks, is the answer right?). Fix chunking, embeddings or
   thresholds for the first; prompts or the model for the second.

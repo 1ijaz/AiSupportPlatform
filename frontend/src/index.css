@@ -127,6 +127,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .search-results { padding-left: 1.4rem; margin: 0; display: flex; flex-direction: column; gap: 0.9rem; }
 .search-result-header { display: flex; align-items: baseline; gap: 0.6rem; }
 .search-result-header .score { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+.search-results li.used .search-result-text { border-left-color: var(--success-text); }
 .search-result-text {
   margin: 0.3rem 0 0;
   white-space: pre-wrap;

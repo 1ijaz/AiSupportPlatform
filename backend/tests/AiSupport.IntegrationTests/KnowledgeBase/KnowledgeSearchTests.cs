@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using AiSupport.Api.AI.Retrieval;
 using AiSupport.Api.AI.VectorStore;
 using AiSupport.Api.Features.KnowledgeBase.Search;
 using AiSupport.IntegrationTests.Infrastructure;
@@ -54,6 +55,53 @@ public sealed class KnowledgeSearchTests(ApiFactory api)
         Assert.Equal("Refunds are paid to the original card within 5 business days.", top.Text);
         Assert.Equal(result.Results.OrderByDescending(r => r.Score), result.Results);
         Assert.Contains("search_query: how many days until refunds are paid", api.FakeEmbeddings.Inputs);
+    }
+
+    // Five equally good "returns" chunks and one unrelated: retrieval for answers takes the top 4 (TopK) and nothing
+    // below MinScore. Search shows all of them, marking what answers would use.
+    private async Task<(HttpClient Client, Guid BusinessId, Guid AssistantId)> FiveReturnsDocsAndOneUnrelatedAsync(string business)
+    {
+        var (client, businessId) = await SignedInAsync(business);
+        var assistant = await client.CreateAssistantAsync();
+        for (var i = 1; i <= 5; i++)
+            await client.UploadReadyAsync(assistant, $"returns-{i}.txt", $"Returns policy number{i}.");
+        await client.UploadReadyAsync(assistant, "gift-cards.txt", "Gift cards never expire.");
+        return (client, businessId, assistant);
+    }
+
+    [Fact]
+    public async Task Search_marks_the_chunks_answers_would_use()
+    {
+        var (client, _, assistant) = await FiveReturnsDocsAndOneUnrelatedAsync("Used Marks Co");
+        using var _ = client;
+
+        var result = await SearchAsync(client, assistant, "returns policy", limit: 10);
+
+        Assert.Equal((4, 0.5f), (result.TopK, result.MinScore));   // appsettings.json
+        Assert.Equal(6, result.Results.Count);
+        Assert.Equal(4, result.Results.Count(r => r.UsedForAnswers));
+        Assert.All(result.Results.Take(4), r => Assert.True(r.UsedForAnswers));
+        Assert.StartsWith("returns-", result.Results[4].FileName);   // relevant, but 5th: beyond TopK
+        Assert.False(result.Results[4].UsedForAnswers);
+        Assert.Equal("gift-cards.txt", result.Results[5].FileName);   // listed, but below MinScore
+        Assert.False(result.Results[5].UsedForAnswers);
+    }
+
+    [Fact]
+    public async Task Retrieval_for_answers_takes_top_k_above_the_minimum_score()
+    {
+        var (client, businessId, assistant) = await FiveReturnsDocsAndOneUnrelatedAsync("Retriever Co");
+        using var _ = client;
+        await using var scope = api.CreateTenantScope(businessId);
+        var retriever = scope.ServiceProvider.GetRequiredService<IKnowledgeRetriever>();
+
+        var chunks = await retriever.RetrieveAsync(assistant, "returns policy", _ct);
+        var nothing = await retriever.RetrieveAsync(assistant, "bicycle helmets", _ct);
+
+        Assert.Equal(4, chunks.Count);
+        Assert.All(chunks, c => Assert.StartsWith("returns-", c.FileName));
+        Assert.All(chunks, c => Assert.StartsWith("Returns policy number", c.Text));
+        Assert.Empty(nothing);   // nothing relevant: the assistant must say so (7.2)
     }
 
     [Fact]

@@ -58,11 +58,14 @@ export interface KnowledgeSearchResult {
   chunkIndex: number
   score: number // cosine similarity: higher = closer in meaning
   text: string
+  usedForAnswers: boolean // the assistant would give this chunk to the AI (top-k and score >= minScore)
 }
 
 export interface KnowledgeSearchResponse {
   query: string
   durationMs: number
+  topK: number
+  minScore: number
   results: KnowledgeSearchResult[]
 }
 

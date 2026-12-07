@@ -1,27 +1,22 @@
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
-using AiSupport.Api.AI.Embeddings;
-using AiSupport.Api.AI.VectorStore;
+using AiSupport.Api.AI.Retrieval;
 using AiSupport.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiSupport.Api.Features.KnowledgeBase.Search;
 
-// SEMANTIC SEARCH over an assistant's knowledge base: the "R" of RAG, on its own so it can be tested and tuned
-// before an AI model writes answers from it (Phase 7).
-//
-//   question ──embed (as a QUERY)──► vector ──Qdrant: nearest chunks of this business + assistant──► chunk ids + scores
-//            ──PostgreSQL: chunk text + file name (tenant filter again)──► ranked results
-//
-// Unlike keyword search, "Can I send my shoes back?" finds "Unworn shoes can be returned within 30 days".
+// SEMANTIC SEARCH over an assistant's knowledge base, as a debugging tool: "what would my assistant find for this
+// question?" It shows the raw ranking (no minimum score) and marks which results the assistant would actually use
+// when answering (score ≥ Ai:Retrieval:MinScore and within the top Ai:Retrieval:TopK). The retrieval itself lives in
+// AI/Retrieval/KnowledgeRetriever, shared with the chat.
 public interface IKnowledgeSearchService
 {
     // null = assistant not found (or another business's).
     Task<KnowledgeSearchResponse?> SearchAsync(Guid assistantId, KnowledgeSearchRequest request, CancellationToken cancellationToken);
 }
 
-public sealed class KnowledgeSearchService(AppDbContext db, ITextEmbedder embedder, IVectorStore vectors)
-    : IKnowledgeSearchService
+public sealed class KnowledgeSearchService(AppDbContext db, IKnowledgeRetriever retriever) : IKnowledgeSearchService
 {
     public async Task<KnowledgeSearchResponse?> SearchAsync(
         Guid assistantId, KnowledgeSearchRequest request, CancellationToken cancellationToken)
@@ -30,27 +25,16 @@ public sealed class KnowledgeSearchService(AppDbContext db, ITextEmbedder embedd
             return null;
 
         var stopwatch = Stopwatch.StartNew();
-        var queryVector = await embedder.EmbedQueryAsync(request.Query, cancellationToken);
-        var hits = await vectors.SearchAsync(queryVector, new VectorSearchOptions(assistantId, request.Limit), cancellationToken);
+        var chunks = await retriever.SearchAsync(assistantId, request.Query, request.Limit, minScore: null, cancellationToken);
+        var settings = retriever.Settings;
 
-        // Load the text for the hits. The tenant filter applies again here (defence in depth), and a hit without a row
-        // (vectors orphaned by a failed cleanup, or a reprocess in flight) simply drops out.
-        var ids = hits.Select(h => h.ChunkId).ToList();
-        var rows = await db.DocumentChunks
-            .Where(c => ids.Contains(c.Id))
-            .Join(db.Documents, c => c.DocumentId, d => d.Id, (c, d) => new { c.Id, c.DocumentId, d.FileName, c.Index, c.Text })
-            .ToDictionaryAsync(r => r.Id, cancellationToken);
-
-        var results = hits
-            .Where(h => rows.ContainsKey(h.ChunkId))
-            .Select(h =>
-            {
-                var row = rows[h.ChunkId];
-                return new KnowledgeSearchResult(row.Id, row.DocumentId, row.FileName, row.Index, MathF.Round(h.Score, 4), row.Text);
-            })
+        var results = chunks
+            .Select((c, rank) => new KnowledgeSearchResult(
+                c.ChunkId, c.DocumentId, c.FileName, c.ChunkIndex, MathF.Round(c.Score, 4), c.Text,
+                UsedForAnswers: rank < settings.TopK && c.Score >= settings.MinScore))
             .ToList();
 
-        return new KnowledgeSearchResponse(request.Query, stopwatch.ElapsedMilliseconds, results);
+        return new KnowledgeSearchResponse(request.Query, stopwatch.ElapsedMilliseconds, settings.TopK, settings.MinScore, results);
     }
 }
 
@@ -63,7 +47,9 @@ public sealed record KnowledgeSearchRequest(
     int Limit = 5);
 
 // Score = cosine similarity between the question and the chunk (higher = closer in meaning).
+// UsedForAnswers = this chunk would be given to the AI when a customer asks this question.
 public sealed record KnowledgeSearchResult(
-    Guid ChunkId, Guid DocumentId, string FileName, int ChunkIndex, float Score, string Text);
+    Guid ChunkId, Guid DocumentId, string FileName, int ChunkIndex, float Score, string Text, bool UsedForAnswers);
 
-public sealed record KnowledgeSearchResponse(string Query, long DurationMs, IReadOnlyList<KnowledgeSearchResult> Results);
+public sealed record KnowledgeSearchResponse(
+    string Query, long DurationMs, int TopK, float MinScore, IReadOnlyList<KnowledgeSearchResult> Results);

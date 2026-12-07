@@ -90,6 +90,18 @@ AiSupportPlatform/
    Ollama's log (`%LOCALAPPDATA%\Ollama\server.log`) prints the `OLLAMA_MODELS` path it uses.
    Compare models on this machine: `node tools/benchmark-models.mjs <model> <model>` (speed + answer quality).
 
+### Sample knowledge base and RAG evaluation
+
+`samples/knowledge-base/` holds the documents of a fictional shoe shop ("Stride Shoes") as TXT, PDF and DOCX, plus
+`eval-questions.json` (27 answerable and 5 unanswerable customer questions). Upload them to an assistant to try the knowledge
+base, or measure retrieval against the running app (API + Ollama + Qdrant):
+
+```powershell
+node tools/make-sample-docs.mjs            # regenerate the PDF/DOCX/TXT files from samples/knowledge-base/source
+node tools/evaluate-rag.mjs retrieval      # signs up eval-<time>@example.com, uploads the samples, reports hit@k, MRR, scores
+```
+See `samples/README.md`.
+
 ### Backend API
 
 ```powershell

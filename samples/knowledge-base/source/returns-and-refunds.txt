@@ -1,0 +1,31 @@
+Stride Shoes - Returns and Refunds Policy
+
+Stride Shoes is a fictional online shoe shop used as sample data for the AI Customer Support Platform.
+
+Return window
+You can return unworn shoes within 30 days of the delivery date. Shoes must be in their original shoe box, with all tags and the original insoles. Shoes that have been worn outdoors cannot be returned unless they are faulty (see our Warranty and Repairs guide).
+
+Items that cannot be returned
+Items marked "Final Sale" on the product page cannot be returned or exchanged. Socks and insoles cannot be returned for hygiene reasons unless they are still sealed in their packaging. Gift cards cannot be returned.
+
+How to start a return
+1. Sign in to your account on stride-shoes.example and open "My orders".
+2. Choose the order and press "Return items".
+3. Select the items and a reason, then print the prepaid return label.
+4. Drop the parcel at any partner post office within 7 days of printing the label.
+If you checked out as a guest, email returns@stride-shoes.example with your order number (it starts with "SS-") and we will send you a label.
+
+Return shipping costs
+Returns within Canada and the United States are free: the prepaid label costs you nothing. Returns from other countries are at the customer's expense; we recommend a tracked service.
+
+Refunds
+Refunds are issued to the original payment method within 5 business days after the returned items arrive at our warehouse and pass inspection. Your bank may need another 2 to 3 business days to show the money on your statement. Orders paid with a gift card are refunded as a new gift card. The original shipping fee is refunded only if the item was faulty or we sent the wrong item.
+
+Exchanges
+We exchange shoes for a different size or colour free of charge within 30 days of delivery. Start an exchange the same way as a return and choose "Exchange" instead of "Refund". If the size you want is out of stock, we refund you instead. Exchanges are shipped by standard shipping as soon as the original pair is scanned at the post office.
+
+Damaged or wrong items
+If your order arrives damaged or you received the wrong item, contact us within 14 days of delivery with a photo of the item and the box. We will send a replacement by express shipping at no cost, and you do not need to wait for the return to arrive.
+
+Late returns
+Returns received after the 30-day window are sent back to the customer. In exceptional cases (for example a hospital stay) our support team may accept a late return; please contact support before sending anything.

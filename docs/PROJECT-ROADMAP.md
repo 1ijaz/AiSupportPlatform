@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 6 complete (6.1–6.5): chunking, embeddings, Qdrant, ingestion pipeline and semantic search. Awaiting approval to start **Chunk 7.1**.
+**Current status:** Phase 7 in progress: 7.1 done (retrieval service, sample knowledge base, retrieval evaluation). Next: **Chunk 7.2**.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -53,7 +53,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 6.5 Delete & reprocess documents (remove vectors by filter); semantic search debug endpoint + UI
 
 ## Phase 7: RAG-Powered Customer Support Chatbot
-- ⬜ 7.1 Retrieval service: embed question → filtered top-k search → score threshold
+- ✅ 7.1 Retrieval service: embed question → filtered top-k search → score threshold (+ sample knowledge base and `tools/evaluate-rag.mjs`)
 - ⬜ 7.2 Grounded prompt construction; "I don't have that information" behaviour. *Concepts: grounding, hallucination, prompt injection*
 - ⬜ 7.3 Public customer chat endpoint (by assistant public key), anonymous, rate-limited, streaming
 - ⬜ 7.4 Customer-facing chat page (standalone route, welcome message)

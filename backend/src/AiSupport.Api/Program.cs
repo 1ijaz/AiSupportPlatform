@@ -1,4 +1,5 @@
 using AiSupport.Api.AI;
+using AiSupport.Api.AI.Retrieval;
 using AiSupport.Api.AI.VectorStore;
 using Qdrant.Client;
 using AiSupport.Api.Common.Configuration;
@@ -195,6 +196,13 @@ builder.Services.AddScoped<IAssistantService, AssistantService>();
 builder.Services.AddScoped<IAssistantChatService, AssistantChatService>();
 builder.Services.AddScoped<IDocumentService, DocumentService>();
 builder.Services.AddScoped<IKnowledgeSearchService, KnowledgeSearchService>();
+
+// Retrieval (7.1): top-k + minimum score from "Ai:Retrieval"; scoped like the vector store it uses.
+builder.Services.AddOptions<RetrievalSettings>()
+    .Bind(builder.Configuration.GetSection(RetrievalSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddScoped<IKnowledgeRetriever, KnowledgeRetriever>();
 
 // Uploaded files: local folder from configuration (Storage:RootPath), validated at startup.
 builder.Services.AddOptions<StorageSettings>()

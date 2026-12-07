@@ -4,7 +4,7 @@ import { ApiError } from '../../api/httpClient'
 import { ErrorMessage } from '../../components/StatusMessage'
 
 // "What would the assistant find for this question?" Shows the chunks semantic search retrieves, best first, with
-// their similarity scores. This is how you check a knowledge base BEFORE the AI answers from it: if the right text
+// their similarity scores, and marks the ones the assistant would actually give the AI when answering. This is how you check a knowledge base BEFORE the AI answers from it: if the right text
 // isn't found here, no model can answer correctly.
 export function KnowledgeSearchPanel({ assistantId }: Readonly<{ assistantId: string }>) {
   const [query, setQuery] = useState('')
@@ -59,10 +59,11 @@ export function KnowledgeSearchPanel({ assistantId }: Readonly<{ assistantId: st
           <p className="muted small">{summarize(result)}</p>
           <ol className="search-results">
             {result.results.map((r) => (
-              <li key={r.chunkId}>
+              <li key={r.chunkId} className={r.usedForAnswers ? 'used' : undefined}>
                 <div className="search-result-header">
                   <strong>{r.fileName}</strong>
                   <span className="muted small">chunk {r.chunkIndex + 1}</span>
+                  {r.usedForAnswers && <span className="badge badge-ready">used for answers</span>}
                   <span className="score" title="Cosine similarity between the question and this chunk">
                     {r.score.toFixed(3)}
                   </span>
@@ -80,5 +81,9 @@ export function KnowledgeSearchPanel({ assistantId }: Readonly<{ assistantId: st
 function summarize(result: KnowledgeSearchResponse): string {
   const count = result.results.length
   if (count === 0) return 'No matching text found.'
-  return `${count} best match${count === 1 ? '' : 'es'} in ${result.durationMs} ms`
+  const used = result.results.filter((r) => r.usedForAnswers).length
+  return (
+    `${count} best match${count === 1 ? '' : 'es'} in ${result.durationMs} ms. ` +
+    `${used} would be used for answers (top ${result.topK}, score at least ${result.minScore}).`
+  )
 }

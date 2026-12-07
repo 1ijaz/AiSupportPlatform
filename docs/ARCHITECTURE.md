@@ -44,7 +44,7 @@ backend/
 │   └── AI/                        # ✅ AI plumbing, provider-agnostic: settings, error-translating IChatClient middleware, Ollama health check
 │       ├── AiServiceRegistration.cs   # ✅ the ONLY place that creates the Ollama client
 │       ├── Embeddings/            # ✅ ITextEmbedder (task prefixes, batching, size check), VectorMath (cosine similarity)
-│       ├── Retrieval/             # RAG for chat (Phase 7): builds on Features/KnowledgeBase/Search
+│       ├── Retrieval/             # ✅ IKnowledgeRetriever: question → top-k chunks above MinScore (Ai:Retrieval), shared by search and chat
 │       ├── VectorStore/           # ✅ IVectorStore + QdrantVectorStore (tenant from ITenantContext), QdrantCollectionInitializer
 │       └── Prompts/               # ✅ SystemPromptBuilder (identity, delimited business rules, platform rules)
 └── tests/
