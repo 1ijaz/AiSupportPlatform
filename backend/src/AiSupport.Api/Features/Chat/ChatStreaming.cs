@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
+using System.Text;
 using AiSupport.Api.AI;
 using Microsoft.Extensions.AI;
 
@@ -41,6 +42,7 @@ public static class ChatStreaming
         await using var _ = updates;
         string? model = null;
         UsageDetails? usage = null;
+        var text = new StringBuilder();   // the whole answer, for the done event (citations)
 
         while (hasCurrent)
         {
@@ -50,7 +52,10 @@ public static class ChatStreaming
                 usage = u.Details;   // the final update carries the token counts
 
             if (!string.IsNullOrEmpty(update.Text))
+            {
+                text.Append(update.Text);
                 yield return new SseItem<TEvent>(events.Delta(update.Text));
+            }
 
             string? error = null;
             try
@@ -72,7 +77,7 @@ public static class ChatStreaming
 
         cancellationToken.ThrowIfCancellationRequested();
         yield return new SseItem<TEvent>(events.Done(new ChatStreamSummary(
-            model, stopwatch.ElapsedMilliseconds, usage?.InputTokenCount, usage?.OutputTokenCount)));
+            model, stopwatch.ElapsedMilliseconds, usage?.InputTokenCount, usage?.OutputTokenCount, text.ToString())));
     }
 }
 
@@ -80,4 +85,4 @@ public static class ChatStreaming
 public sealed record ChatEventFactory<TEvent>(
     Func<string, TEvent> Delta, Func<string, TEvent> Error, Func<ChatStreamSummary, TEvent> Done);
 
-public sealed record ChatStreamSummary(string? Model, long DurationMs, long? InputTokens, long? OutputTokens);
+public sealed record ChatStreamSummary(string? Model, long DurationMs, long? InputTokens, long? OutputTokens, string Text);

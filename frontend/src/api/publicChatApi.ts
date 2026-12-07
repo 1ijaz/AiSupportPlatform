@@ -9,9 +9,9 @@ export interface PublicAssistant {
   businessName: string
 }
 
-// Customers only see which document an answer came from, nothing internal (no scores, ids or model).
+// Customers only see the documents the answer cited (with the [n] numbers used in the text), nothing internal.
 export interface PublicChatDone {
-  sources: { number: number; fileName: string }[]
+  sources: { fileName: string; numbers: number[] }[]
 }
 
 const base = (publicKey: string) => `/api/public/assistants/${encodeURIComponent(publicKey)}`

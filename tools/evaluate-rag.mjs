@@ -89,6 +89,8 @@ async function evaluateAnswers() {
   let correct = 0
   const failures = []
   const hedged = []
+  let citing = 0
+  let citingRight = 0
   const times = []
   for (const q of selected) {
     const r = await ask(q.question)
@@ -100,15 +102,21 @@ async function evaluateAnswers() {
     const missing = q.source ? q.expect.filter((k) => !k.toLowerCase().split("|").some((alt) => reply.includes(alt))) : []
     const ok = q.source ? missing.length === 0 : refused
     if (ok && q.source && refused) hedged.push(q.id)
+    // Citations (7.5): did the answer cite anything, and was the right document among the cited ones?
+    const cited = r.sources.filter((x) => x.cited).map((x) => x.fileName)
+    if (q.source && cited.length) citing++
+    if (q.source && cited.includes(q.source)) citingRight++
     if (ok) correct++
     else failures.push({ q, r, missing, refused })
     console.log(`${ok ? 'PASS' : 'FAIL'} ${q.id.padEnd(20)} ${r.seconds.toFixed(1).padStart(5)} s  sources: ` +
-      `${r.sources.map((s) => s.fileName.split('.')[0]).join(', ') || '-'}`)
+      `${r.sources.map((s) => s.fileName.split('.')[0] + (s.cited ? '*' : '')).join(', ') || '-'}`)
   }
   const answerable = selected.filter((q) => q.source).length
   const failedAnswerable = failures.filter((f) => f.q.source).length
   console.log(`\nAnswered correctly: ${correct}/${selected.length}  (answerable ${answerable - failedAnswerable}/${answerable}, ` +
     `refused when unanswerable ${selected.length - answerable - (failures.length - failedAnswerable)}/${selected.length - answerable})`)
+  const { topK } = await call('POST', `/api/assistants/${assistant.id}/knowledge/search`, { query: 'settings', limit: 1 }, token)
+  console.log(`TopK ${topK}. Citations on answerable questions: cited something ${citing}/${answerable}, cited the right document ${citingRight}/${answerable} (* = cited)`)
   if (hedged.length) console.log(`Correct but hedged ("I don't have that information" + the answer): ${hedged.join(", ")}`)
   console.log(`Time per answer: median ${median(times).toFixed(1)} s, max ${Math.max(...times).toFixed(1)} s`)
   for (const f of failures)

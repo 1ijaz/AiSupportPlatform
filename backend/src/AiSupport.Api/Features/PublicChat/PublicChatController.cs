@@ -46,7 +46,7 @@ public sealed class PublicChatController(
     }
 
     // POST /api/public/assistants/{publicKey}/chat/stream: same SSE protocol as the playground, customer-safe events:
-    //   {"type":"delta","text":"..."} · {"type":"done","sources":[{"number":1,"fileName":"faq.pdf"}]} · {"type":"error","message":"..."}
+    //   {"type":"delta","text":"..."} · {"type":"done","sources":[{"fileName":"faq.pdf","numbers":[1]}]} · {"type":"error","message":"..."}
     [HttpPost("chat/stream")]
     [EnableRateLimiting(RateLimitPolicy)]
     [Produces("text/event-stream")]
@@ -67,12 +67,11 @@ public sealed class PublicChatController(
             if (prepared is null)
                 return TypedResults.NotFound();   // deleted in between
 
-            var sources = prepared.Sources.Select(s => new PublicChatSource(s.Number, s.FileName)).ToList();
             return await ChatStreaming.ToServerSentEventsAsync(chat.StreamAsync(prepared, cancellationToken),
                 new ChatEventFactory<PublicChatEvent>(
                     text => new PublicChatEvent("delta", Text: text),
                     _ => new PublicChatEvent("error", Message: UnavailableMessage),
-                    _ => new PublicChatEvent("done", Sources: sources)),
+                    s => new PublicChatEvent("done", Sources: CitedFiles(prepared.Sources, s.Text))),
                 cancellationToken);
         }
         catch (AiUnavailableException ex)
@@ -83,6 +82,15 @@ public sealed class PublicChatController(
                 title: "Assistant unavailable", detail: UnavailableMessage);
         }
     }
+
+    // Customers see only the documents the answer CITED, one entry per file with the numbers used in the text
+    // ("faq.pdf [1, 3]"). Retrieved-but-unused excerpts would suggest sources the answer didn't rely on.
+    private static List<PublicChatSource> CitedFiles(IReadOnlyList<ChatSource> sources, string answer) =>
+        ChatSource.MarkCited(sources, answer)
+            .Where(s => s.Cited)
+            .GroupBy(s => s.FileName)
+            .Select(g => new PublicChatSource(g.Key, g.Select(s => s.Number).Order().ToList()))
+            .ToList();
 
     // The ONLY tenant-filter bypass reachable anonymously: lookup by the unguessable public key, active assistants only,
     // returning just what's needed. Then the rest of the request runs as that business.
@@ -115,7 +123,7 @@ public sealed record PublicChatRequest(
     [MaxLength(ChatLimits.MaxMessages, ErrorMessage = "A conversation can have at most {1} messages.")]
     IReadOnlyList<ChatTurn> Messages);
 
-public sealed record PublicChatSource(int Number, string FileName);
+public sealed record PublicChatSource(string FileName, IReadOnlyList<int> Numbers);
 
 public sealed record PublicChatEvent(
     string Type, string? Text = null, string? Message = null, IReadOnlyList<PublicChatSource>? Sources = null);

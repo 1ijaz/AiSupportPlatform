@@ -49,22 +49,24 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
     bottomRef.current?.scrollIntoView({ block: 'end' })
   }, [chat.messages])
 
-  function send() {
-    if (!input.trim() || chat.streaming) return
-    void chat.send(input)
+  // Takes the text explicitly: on Enter it comes from the textarea itself, because the `input` state may not have
+  // re-rendered yet after very fast typing or pasting (found by the browser test).
+  function send(text: string) {
+    if (!text.trim() || chat.streaming) return
+    void chat.send(text)
     setInput('')
     inputRef.current?.focus()
   }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    send()
+    send(input)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      send()
+      send(event.currentTarget.value)
     }
   }
 
@@ -99,7 +101,15 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
               {m.status === 'streaming' && m.content && <span className="cursor" aria-hidden="true" />}
               {m.status === 'stopped' && <div className="bubble-meta">Stopped.</div>}
               {m.status === 'error' && <div className="bubble-meta">⚠ {m.error}</div>}
-              {m.done && <SourceList sources={m.done.sources} />}
+              {m.done && (
+                <SourceList
+                  items={m.done.sources.map((s) => ({
+                    key: s.fileName,
+                    label: `[${s.numbers.join(', ')}]`,
+                    fileName: s.fileName,
+                  }))}
+                />
+              )}
             </div>
           ))}
           <div ref={bottomRef} />

@@ -91,7 +91,7 @@ public sealed class AssistantChatService(
             DurationMs: stopwatch.ElapsedMilliseconds,
             InputTokens: response.Usage?.InputTokenCount,
             OutputTokens: response.Usage?.OutputTokenCount,
-            Sources: chat.Sources);
+            Sources: ChatSource.MarkCited(chat.Sources, response.Text));
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(

@@ -31,7 +31,15 @@ public sealed record PlaygroundChatResponse(
     IReadOnlyList<ChatSource> Sources);
 
 // A knowledge base excerpt the model was given for this reply. Number = its id in the prompt ("[1]").
-public sealed record ChatSource(int Number, Guid DocumentId, string FileName, int ChunkIndex, float Score);
+// Cited = the answer referred to it (filled in once the answer is complete; see Citations).
+public sealed record ChatSource(int Number, Guid DocumentId, string FileName, int ChunkIndex, float Score, bool Cited = false)
+{
+    public static IReadOnlyList<ChatSource> MarkCited(IReadOnlyList<ChatSource> sources, string answer)
+    {
+        var cited = Citations.Find(answer, sources);
+        return sources.Select(s => s with { Cited = cited.Contains(s.Number) }).ToList();
+    }
+}
 
 public static class ChatLimits
 {

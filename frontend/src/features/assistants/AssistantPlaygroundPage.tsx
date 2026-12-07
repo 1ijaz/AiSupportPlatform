@@ -11,7 +11,7 @@ import { StatusBadge } from './AssistantsListPage'
 // "Test my assistant": chat with your own assistant (draft or active) before customers can.
 // Replies STREAM in token by token over Server-Sent Events, so you see text after the first token
 // instead of waiting for the whole answer, which matters a lot when the model runs on a CPU.
-// Under each answer: the knowledge base excerpts it was given (with similarity scores) and speed stats.
+// Under each answer: the knowledge base excerpts it was given (scores; the cited ones highlighted) and speed stats.
 export function AssistantPlaygroundPage() {
   const { id } = useParams()
   return <Playground key={id} assistantId={id!} />
@@ -46,22 +46,24 @@ function Playground({ assistantId }: Readonly<{ assistantId: string }>) {
     bottomRef.current?.scrollIntoView({ block: 'end' })
   }, [chat.messages])
 
-  function send() {
-    if (!input.trim() || chat.streaming) return
-    void chat.send(input)
+  // Takes the text explicitly: on Enter it comes from the textarea itself, because the `input` state may not have
+  // re-rendered yet after very fast typing or pasting (found by the browser test).
+  function send(text: string) {
+    if (!text.trim() || chat.streaming) return
+    void chat.send(text)
     setInput('')
   }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    send()
+    send(input)
   }
 
   // Enter sends, Shift+Enter makes a new line (the usual chat convention).
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      send()
+      send(event.currentTarget.value)
     }
   }
 
@@ -101,7 +103,16 @@ function Playground({ assistantId }: Readonly<{ assistantId: string }>) {
             {m.status === 'error' && <div className="bubble-meta">⚠ {m.error}</div>}
             {m.done && (
               <>
-                <SourceList sources={m.done.sources} emptyText="No document excerpts were used." />
+                <SourceList
+                  emptyText="No document excerpts were used."
+                  items={m.done.sources.map((s) => ({
+                    key: String(s.number),
+                    label: `[${s.number}]`,
+                    fileName: s.fileName,
+                    detail: `part ${s.chunkIndex + 1} · ${s.score.toFixed(2)}${s.cited ? ' · cited' : ''}`,
+                    dimmed: !s.cited,
+                  }))}
+                />
                 <div className="bubble-meta">{formatStats(m.done)}</div>
               </>
             )}

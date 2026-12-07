@@ -99,6 +99,8 @@ base, or measure retrieval against the running app (API + Ollama + Qdrant):
 ```powershell
 node tools/make-sample-docs.mjs            # regenerate the PDF/DOCX/TXT files from samples/knowledge-base/source
 node tools/evaluate-rag.mjs retrieval      # signs up eval-<time>@example.com, uploads the samples, reports hit@k, MRR, scores
+node tools/evaluate-rag.mjs answers        # real chat model: correct answers, refusals, citations, speed (~15 min)
+node tools/evaluate-rag.mjs attack         # adds a document with hidden instructions (prompt injection) and checks behaviour
 ```
 See `samples/README.md`.
 

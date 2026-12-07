@@ -255,7 +255,9 @@ button.danger { color: var(--error-text); border-color: var(--error-text); backg
 
 /* Sources (RAG) under an answer */
 .sources { margin-top: 0.4rem; font-size: 0.8rem; color: var(--muted); }
-.sources ol { margin: 0.15rem 0 0; padding-left: 1.3rem; }
+.sources ul { margin: 0.15rem 0 0; padding-left: 0; list-style: none; }
+.sources .dimmed { opacity: 0.6; }
+.sources .source-label { font-variant-numeric: tabular-nums; font-weight: 600; }
 .sources .score { font-variant-numeric: tabular-nums; }
 
 /* Customer chat (/chat/:publicKey): a standalone page, no admin layout */

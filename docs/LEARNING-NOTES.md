@@ -674,6 +674,35 @@ The LLM is a **smart new support employee who knows nothing about your company**
   Chicago", and the link closing when the assistant is deactivated. The screenshots showed the next problem: the source list
   repeats files and lists everything retrieved, not what the answer used. That's 7.5.
 
+### Chunk 7.5: Citations & tuning
+- **Citations:** a platform rule asks the model to put the source number after the information it used ("… 30 days [1].").
+  When the answer is complete (`ChatStreaming` now collects the full text), `Citations.Find` reads back the numbers
+  (`[1]`, `[2, 3]`), ignoring numbers that weren't in the prompt; the model sometimes writes "[1]" even with NO sources.
+  Playground: every excerpt given, cited ones highlighted. Customers: only cited files, grouped ("[1, 3] faq.txt").
+  An answer that cites nothing shows no sources: better than listing excerpts it may not have used.
+- **TopK measured** (`evaluate-rag.mjs answers`, qwen3.5:2b, same 32 questions, citation prompt):
+
+  | TopK | answerable correct | unanswerable refused | cited the right document | median time |
+  |------|--------------------|----------------------|--------------------------|-------------|
+  | 4    | 24/27              | 5/5                  | 20/27                    | 23.2 s      |
+  | 3    | 22/27              | 5/5                  | 17/27                    | 18.5 s      |
+  | 2    | 22/27 (23*)        | 5/5                  | 16/27                    | 13.7 s      |
+
+  *a correct "you cannot…" the grader missed (fixed). **Decision: keep TopK 4** (most accurate; ~9 s slower than 2). On
+  slower hardware TopK 2 is the speed option: one config value (`Ai:Retrieval:TopK`).
+- **Remaining errors are the model's, not retrieval's:** retrieval found the right document for every question (7.1), yet
+  the model said "closed on Sundays" when the FAQ says 10-6 (a hallucination despite the source), refused "next-day delivery
+  cost" although express (15) was in the excerpt (a synonym it didn't connect), and doesn't infer "no" from a list of countries.
+  Plain-text and citation rules also made answers shorter: median 23 s vs 32 s in 7.2.
+- **Evaluation hygiene:** the grader needed fixes twice (synonyms, hedged answers). Read the failures before trusting a score;
+  a keyword grader is cheap but crude (an LLM-as-judge or human review is the next step). A run also broke when the laptop
+  slept: one request "took" 3,620 s and the 60-minute token expired; long evaluations need a machine that stays awake.
+
+### Phase 7 summary
+The platform does RAG end to end: upload → chunks → vectors → retrieval → grounded, cited, streamed answers for anonymous
+customers. Measured on a 32-question set: ~89% of answerable questions right, all unanswerable ones refused, ~23 s per answer
+on a laptop CPU. Known weak spots: small-model injection resistance and occasional hallucinations (see the handoff).
+
 ---
 
 ## Part E: Interview Notes
@@ -736,6 +765,10 @@ The LLM is a **smart new support employee who knows nothing about your company**
   minimal filter bypass to resolve it, then act as that tenant so all normal isolation applies; return the same 404 for
   "doesn't exist" and "not public"; rate-limit; and return a reduced, public DTO.
 
+- *"How do you show where a RAG answer came from?"* Number the excerpts in the prompt, ask the model to cite them, parse the
+  citations, validate them against what was actually given, and show only cited sources to end users.
+- *"How do you pick top-k?"* Measure it: accuracy and latency on a labelled question set for several values. More context
+  raises the chance the answer is included but costs prompt time and can distract a small model.
 - *"How do you debug a RAG system that gives wrong answers?"* Split it: first check retrieval on its own (are the right chunks
   found, with what scores?), then generation (given the right chunks, is the answer right?). Fix chunking, embeddings or
   thresholds for the first; prompts or the model for the second.

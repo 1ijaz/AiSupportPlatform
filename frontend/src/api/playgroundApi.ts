@@ -18,6 +18,7 @@ export interface ChatSource {
   fileName: string
   chunkIndex: number
   score: number
+  cited: boolean // the answer referred to it as [number]
 }
 
 export interface PlaygroundReply {

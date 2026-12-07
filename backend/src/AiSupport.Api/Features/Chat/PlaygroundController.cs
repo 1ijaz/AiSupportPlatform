@@ -49,7 +49,8 @@ public sealed class PlaygroundController(IAssistantChatService chat) : Controlle
             new ChatEventFactory<PlaygroundStreamEvent>(
                 PlaygroundStreamEvent.Delta,
                 PlaygroundStreamEvent.Error,
-                s => PlaygroundStreamEvent.Done(s.Model, s.DurationMs, s.InputTokens, s.OutputTokens, prepared.Sources)),
+                s => PlaygroundStreamEvent.Done(
+                    s.Model, s.DurationMs, s.InputTokens, s.OutputTokens, ChatSource.MarkCited(prepared.Sources, s.Text))),
             cancellationToken);
     }
 }

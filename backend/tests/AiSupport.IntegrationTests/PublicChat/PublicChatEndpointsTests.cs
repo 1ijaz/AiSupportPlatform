@@ -74,7 +74,7 @@ public sealed class PublicChatEndpointsTests(ApiFactory api)
         using var _ = owner;
         await owner.UploadReadyAsync(assistant.Id, "refunds.txt", "Refunds are paid to the original card within 5 business days.");
         using var anonymous = api.CreateClient();
-        var question = Unique("How many business days until refunds are paid?");
+        var question = Unique("Refunds are paid within how many business days? [1]");   // the echo cites source 1
 
         var response = await anonymous.PostAsJsonAsync($"{Url(assistant.PublicKey)}/chat/stream", Ask(question), _ct);
 
@@ -85,8 +85,8 @@ public sealed class PublicChatEndpointsTests(ApiFactory api)
         var done = events[^1];
         Assert.Equal("done", done.GetProperty("type").GetString());
         var source = Assert.Single(done.GetProperty("sources").EnumerateArray());
-        Assert.Equal(1, source.GetProperty("number").GetInt32());
         Assert.Equal("refunds.txt", source.GetProperty("fileName").GetString());
+        Assert.Equal([1], source.GetProperty("numbers").EnumerateArray().Select(n => n.GetInt32()));
         // Nothing internal: no model, token counts, document ids or scores.
         foreach (var hidden in new[] { "model", "inputTokens", "documentId", "score", FakeChatClient.ModelId })
             Assert.DoesNotContain(hidden, raw);
@@ -94,6 +94,21 @@ public sealed class PublicChatEndpointsTests(ApiFactory api)
         var system = api.FakeChat.Requests[question][0].Text;
         Assert.Contains("Grounded Public Shoes", system);
         Assert.Contains("Refunds are paid to the original card", system);
+    }
+
+    [Fact]
+    public async Task Customers_only_see_sources_the_answer_cited()
+    {
+        var (owner, assistant) = await SetupAsync("Uncited Public Shoes");
+        using var _ = owner;
+        await owner.UploadReadyAsync(assistant.Id, "refunds.txt", "Refunds are paid to the original card within 5 business days.");
+        using var anonymous = api.CreateClient();
+
+        var response = await anonymous.PostAsJsonAsync($"{Url(assistant.PublicKey)}/chat/stream",
+            Ask(Unique("Refunds are paid within how many business days?")), _ct);   // retrieved, but the echo cites nothing
+
+        var (events, _) = await ReadEventsAsync(response);
+        Assert.Empty(events[^1].GetProperty("sources").EnumerateArray());
     }
 
     [Fact]
