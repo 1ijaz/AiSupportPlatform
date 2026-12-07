@@ -645,6 +645,21 @@ The LLM is a **smart new support employee who knows nothing about your company**
     (`Neutralize`), and later: output checks for high-risk content, a stronger model, reviewing uploaded documents.
     Decision: keep the 2B model as the default (speed) and document the risk.
 
+### Chunk 7.3: The public chat API
+- **First endpoint where strangers trigger AI work.** `GET /api/public/assistants/{publicKey}` (name, welcome, business) and
+  `POST …/chat/stream` (SSE), `[AllowAnonymous]`. The public key is 128 random bits, so it can be shared but not guessed.
+- **Tenancy without a token:** the assistant is looked up by key with the ONE anonymous `IgnoreQueryFilters` (active only,
+  only the ids needed), then `TenantContext.RunAs(businessId)`: everything after it (assistant, documents, vectors) goes
+  through the normal tenant filters. Inactive, unknown and malformed keys all answer 404, revealing nothing.
+- **Route constraints vs. the fallback policy:** a regex route constraint made malformed keys match NO route, and an
+  anonymous request to an unknown route gets 401 from the "sign in required" fallback. Validating in the action gives 404.
+- **Customer-safe output:** a separate event type: deltas, `done` with only `{number, fileName}` sources, and a generic
+  "temporarily unavailable" message instead of "Is Ollama running?" (logged for the business instead). The playground keeps
+  the detailed events; `ChatStreaming` is shared, each endpoint supplies a `ChatEventFactory`.
+- **Rate limiting per IP** (`RateLimiting:PublicChatRequestsPerMinute` = 10): every message costs seconds of CPU.
+  Verified live: requests 11+ in a minute → 429. (An integration test with a second test host was removed: it started a
+  second Hangfire server on the shared database, which stole other tests' jobs; 14 unrelated tests timed out.)
+
 ---
 
 ## Part E: Interview Notes
@@ -702,6 +717,10 @@ The LLM is a **smart new support employee who knows nothing about your company**
 - *"What is indirect prompt injection?"* Instructions hidden in content the model reads (documents, web pages, emails) rather
   than typed by the user. Mitigate by delimiting and labelling untrusted text, keeping rules last, limiting what the model can
   do, controlling who can add content, and testing with attack documents; never assume the prompt alone is enough.
+
+- *"How do you expose a multi-tenant resource publicly?"* An unguessable identifier (not the database id), an explicit and
+  minimal filter bypass to resolve it, then act as that tenant so all normal isolation applies; return the same 404 for
+  "doesn't exist" and "not public"; rate-limit; and return a reduced, public DTO.
 
 - *"How do you debug a RAG system that gives wrong answers?"* Split it: first check retrieval on its own (are the right chunks
   found, with what scores?), then generation (given the right chunks, is the answer right?). Fix chunking, embeddings or

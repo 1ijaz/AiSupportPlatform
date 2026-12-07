@@ -1,5 +1,6 @@
 using AiSupport.Api.AI;
 using AiSupport.Api.AI.Retrieval;
+using AiSupport.Api.Features.PublicChat;
 using AiSupport.Api.AI.VectorStore;
 using Qdrant.Client;
 using AiSupport.Api.Common.Configuration;
@@ -284,6 +285,8 @@ builder.Services.AddAuthorizationBuilder()
 // Lockout protects ONE account; this limits how fast ONE client (IP) can hit the auth endpoints at all,
 // e.g. trying one common password against thousands of emails ("credential stuffing").
 var authRequestsPerMinute = builder.Configuration.GetValue("RateLimiting:AuthRequestsPerMinute", 10);
+// The public chat is anonymous and every message costs seconds of CPU (embedding + generation): per-IP limit too.
+var publicChatRequestsPerMinute = builder.Configuration.GetValue("RateLimiting:PublicChatRequestsPerMinute", 10);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;  // default would be 503
@@ -293,6 +296,14 @@ builder.Services.AddRateLimiter(options =>
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = authRequestsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+            }));
+    options.AddPolicy(PublicChatController.RateLimitPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = publicChatRequestsPerMinute,
                 Window = TimeSpan.FromMinutes(1),
             }));
 });

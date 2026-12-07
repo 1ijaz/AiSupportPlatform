@@ -36,7 +36,8 @@ backend/
 │   │   ├── Businesses/            # ✅ GET/PUT /api/business (own business)
 │   │   ├── Assistants/            # ✅ CRUD /api/assistants
 │   │   ├── KnowledgeBase/         # ✅ upload + validation, Extraction/ (TXT/PDF/DOCX), Chunking/, Processing/ (Hangfire ingestion job), Search/ (semantic search)
-│   │   ├── Chat/                  # ✅ playground (JSON + SSE streaming); public customer chat (Phase 7)
+│   │   ├── Chat/                  # ✅ playground (JSON + SSE), AssistantChatService (RAG), ChatStreaming (shared SSE)
+│   │   ├── PublicChat/            # ✅ anonymous customer chat by public key (active only, rate-limited, customer-safe events)
 │   │   ├── Conversations/
 │   │   ├── Tools/                 # AI function-calling tools (Phase 9)
 │   │   ├── Agents/                # Agent Framework (Phase 10)

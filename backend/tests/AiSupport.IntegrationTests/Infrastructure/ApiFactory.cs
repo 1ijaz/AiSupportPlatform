@@ -49,6 +49,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Default", _postgres.GetConnectionString());
         builder.UseSetting("Jwt:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         builder.UseSetting("RateLimiting:AuthRequestsPerMinute", "10000");
+        builder.UseSetting("RateLimiting:PublicChatRequestsPerMinute", "10000");
         builder.UseSetting("Qdrant:Host", _qdrant.Hostname);
         builder.UseSetting("Qdrant:HttpPort", _qdrant.GetMappedPublicPort(6333).ToString());
         builder.UseSetting("Qdrant:GrpcPort", _qdrant.GetMappedPublicPort(6334).ToString());

@@ -21,8 +21,9 @@ public sealed class TenantContext(IHttpContextAccessor httpContextAccessor) : IT
 
     public Guid? BusinessId => _backgroundBusinessId ?? FromPrincipal(httpContextAccessor.HttpContext?.User);
 
-    // For background work only. Refuses to switch tenants inside one scope: a job that first acted for business A
-    // and then for B would be exactly the cross-tenant bug the filters exist to prevent.
+    // For work without a signed-in user: background jobs, and the anonymous public chat after it has found the
+    // assistant by its public key (Features/PublicChat). Refuses to switch tenants inside one scope: work that first
+    // acted for business A and then for B would be exactly the cross-tenant bug the filters exist to prevent.
     public void RunAs(Guid businessId)
     {
         if (businessId == Guid.Empty)
