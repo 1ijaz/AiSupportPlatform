@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using AiSupport.Api.AI;
 using AiSupport.Api.AI.Prompts;
+using AiSupport.Api.AI.Retrieval;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -13,12 +14,12 @@ namespace AiSupport.Api.Features.Chat;
 public interface IAssistantChatService
 {
     // null = assistant not found (or another business's): the controller returns 404 BEFORE any AI work starts.
-    Task<IReadOnlyList<ChatMessage>?> BuildConversationAsync(
+    Task<PreparedChat?> BuildConversationAsync(
         Guid assistantId, IReadOnlyList<ChatTurn> turns, CancellationToken cancellationToken);
 
-    Task<PlaygroundChatResponse> CompleteAsync(IReadOnlyList<ChatMessage> conversation, CancellationToken cancellationToken);
+    Task<PlaygroundChatResponse> CompleteAsync(PreparedChat chat, CancellationToken cancellationToken);
 
-    IAsyncEnumerable<ChatResponseUpdate> StreamAsync(IReadOnlyList<ChatMessage> conversation, CancellationToken cancellationToken);
+    IAsyncEnumerable<ChatResponseUpdate> StreamAsync(PreparedChat chat, CancellationToken cancellationToken);
 }
 
 // Turns "assistant config + conversation so far" into a request for the AI model.
@@ -28,12 +29,17 @@ public interface IAssistantChatService
 //   user      → what the customer typed
 //   assistant → what the model answered earlier (so it can stay consistent)
 // A chat model is STATELESS: each request must contain the whole conversation, every time.
-public sealed class AssistantChatService(AppDbContext db, IChatClient chatClient, IOptions<AiSettings> aiOptions)
+//
+// RAG (7.2): before the model is called, the customer's latest message is used to RETRIEVE the most relevant excerpts of
+// the assistant's documents, which go into the system prompt as numbered sources. The sources are returned with the
+// reply, so the UI can show where an answer came from.
+public sealed class AssistantChatService(
+    AppDbContext db, IChatClient chatClient, IKnowledgeRetriever retriever, IOptions<AiSettings> aiOptions)
     : IAssistantChatService
 {
     private readonly AiSettings _settings = aiOptions.Value;
 
-    public async Task<IReadOnlyList<ChatMessage>?> BuildConversationAsync(
+    public async Task<PreparedChat?> BuildConversationAsync(
         Guid assistantId, IReadOnlyList<ChatTurn> turns, CancellationToken cancellationToken)
     {
         if (turns.Count == 0 || turns[^1].Role != "user")
@@ -53,36 +59,52 @@ public sealed class AssistantChatService(AppDbContext db, IChatClient chatClient
         if (assistant is null)
             return null;
 
+        // Retrieval uses the latest message only. A follow-up like "and for express?" retrieves poorly on its own;
+        // rewriting it into a standalone question is a known improvement (see DEVELOPMENT-HANDOFF, known issues).
+        // No Ready document = no knowledge base: skip the embedding call entirely.
+        IReadOnlyList<RetrievedChunk>? chunks = null;
+        if (await db.Documents.AnyAsync(d => d.AssistantId == assistantId && d.Status == DocumentStatus.Ready, cancellationToken))
+            chunks = await retriever.RetrieveAsync(assistantId, turns[^1].Content, cancellationToken);
+
+        var sources = chunks?
+            .Select((c, i) => new ChatSource(i + 1, c.DocumentId, c.FileName, c.ChunkIndex, MathF.Round(c.Score, 4)))
+            .ToList() ?? [];
+        var knowledge = chunks?.Select((c, i) => new PromptSource(i + 1, c.FileName, c.Text)).ToList();
+
         var messages = new List<ChatMessage>(turns.Count + 1)
         {
-            new(ChatRole.System, SystemPromptBuilder.Build(assistant.Name, assistant.BusinessName, assistant.SystemInstructions)),
+            new(ChatRole.System, SystemPromptBuilder.Build(
+                assistant.Name, assistant.BusinessName, assistant.SystemInstructions, knowledge)),
         };
         messages.AddRange(turns.Select(t => new ChatMessage(t.Role == "user" ? ChatRole.User : ChatRole.Assistant, t.Content)));
-        return messages;
+        return new PreparedChat(messages, sources);
     }
 
-    public async Task<PlaygroundChatResponse> CompleteAsync(
-        IReadOnlyList<ChatMessage> conversation, CancellationToken cancellationToken)
+    public async Task<PlaygroundChatResponse> CompleteAsync(PreparedChat chat, CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
-        var response = await chatClient.GetResponseAsync(conversation, AiServiceRegistration.CreateChatOptions(_settings), cancellationToken);
+        var response = await chatClient.GetResponseAsync(chat.Messages, AiServiceRegistration.CreateChatOptions(_settings), cancellationToken);
 
         return new PlaygroundChatResponse(
             Reply: response.Text.Trim(),
             Model: response.ModelId ?? _settings.ChatModel,
             DurationMs: stopwatch.ElapsedMilliseconds,
             InputTokens: response.Usage?.InputTokenCount,
-            OutputTokens: response.Usage?.OutputTokenCount);
+            OutputTokens: response.Usage?.OutputTokenCount,
+            Sources: chat.Sources);
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> StreamAsync(
-        IReadOnlyList<ChatMessage> conversation, [EnumeratorCancellation] CancellationToken cancellationToken)
+        PreparedChat chat, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Tokens arrive one by one as the model generates them (see Chunk 4.6).
         await foreach (var update in chatClient.GetStreamingResponseAsync(
-                           conversation, AiServiceRegistration.CreateChatOptions(_settings), cancellationToken))
+                           chat.Messages, AiServiceRegistration.CreateChatOptions(_settings), cancellationToken))
         {
             yield return update;
         }
     }
 }
+
+// The request for the model (system prompt with sources + conversation) and the sources that went into it.
+public sealed record PreparedChat(IReadOnlyList<ChatMessage> Messages, IReadOnlyList<ChatSource> Sources);

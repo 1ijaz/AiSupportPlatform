@@ -46,7 +46,7 @@ backend/
 │       ├── Embeddings/            # ✅ ITextEmbedder (task prefixes, batching, size check), VectorMath (cosine similarity)
 │       ├── Retrieval/             # ✅ IKnowledgeRetriever: question → top-k chunks above MinScore (Ai:Retrieval), shared by search and chat
 │       ├── VectorStore/           # ✅ IVectorStore + QdrantVectorStore (tenant from ITenantContext), QdrantCollectionInitializer
-│       └── Prompts/               # ✅ SystemPromptBuilder (identity, delimited business rules, platform rules)
+│       └── Prompts/               # ✅ SystemPromptBuilder (identity, delimited business rules, numbered <sources> (untrusted), platform rules)
 └── tests/
     ├── AiSupport.UnitTests/       # ✅ xUnit v3: entities, services with fakes (no Docker/DB)
     └── AiSupport.IntegrationTests/ # ✅ xUnit v3: WebApplicationFactory + Testcontainers postgres:18

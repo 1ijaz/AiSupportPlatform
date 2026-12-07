@@ -11,19 +11,41 @@ export interface ChatTurn {
 
 export const chatLimits = { maxMessageLength: 2000, maxMessages: 20 } as const
 
+// A knowledge base excerpt the model was given for a reply (RAG). number = its id in the prompt.
+export interface ChatSource {
+  number: number
+  documentId: string
+  fileName: string
+  chunkIndex: number
+  score: number
+}
+
 export interface PlaygroundReply {
   reply: string
   model: string
   durationMs: number
   inputTokens: number | null
   outputTokens: number | null
+  sources: ChatSource[]
+}
+
+// The events both chat endpoints stream (playground and public chat); only the "done" payload differs.
+export type StreamEvent<TDone> =
+  | { type: 'delta'; text: string }
+  | ({ type: 'done' } & TDone)
+  | { type: 'error'; message: string }
+
+// The streaming endpoint's "done" event: stats and the excerpts the model was given.
+export interface PlaygroundDone {
+  model: string | null
+  durationMs: number
+  inputTokens: number | null
+  outputTokens: number | null
+  sources: ChatSource[]
 }
 
 // One Server-Sent Event from the streaming endpoint.
-export type PlaygroundStreamEvent =
-  | { type: 'delta'; text: string }
-  | { type: 'done'; model: string | null; durationMs: number; inputTokens: number | null; outputTokens: number | null }
-  | { type: 'error'; message: string }
+export type PlaygroundStreamEvent = StreamEvent<PlaygroundDone>
 
 const base = (assistantId: string) => `/api/assistants/${encodeURIComponent(assistantId)}/playground`
 

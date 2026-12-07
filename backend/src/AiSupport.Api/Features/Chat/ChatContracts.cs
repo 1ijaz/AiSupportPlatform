@@ -27,7 +27,11 @@ public sealed record PlaygroundChatResponse(
     string Model,
     long DurationMs,
     long? InputTokens,
-    long? OutputTokens);
+    long? OutputTokens,
+    IReadOnlyList<ChatSource> Sources);
+
+// A knowledge base excerpt the model was given for this reply. Number = its id in the prompt ("[1]").
+public sealed record ChatSource(int Number, Guid DocumentId, string FileName, int ChunkIndex, float Score);
 
 public static class ChatLimits
 {

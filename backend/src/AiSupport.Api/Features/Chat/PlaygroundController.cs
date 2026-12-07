@@ -1,9 +1,4 @@
-using System.Diagnostics;
-using System.Net.ServerSentEvents;
-using System.Runtime.CompilerServices;
-using AiSupport.Api.AI;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.AI;
 
 namespace AiSupport.Api.Features.Chat;
 
@@ -24,20 +19,19 @@ public sealed class PlaygroundController(IAssistantChatService chat) : Controlle
     public async Task<ActionResult<PlaygroundChatResponse>> Chat(
         Guid assistantId, PlaygroundChatRequest request, CancellationToken cancellationToken)
     {
-        var conversation = await chat.BuildConversationAsync(assistantId, request.Messages, cancellationToken);
-        if (conversation is null)
+        var prepared = await chat.BuildConversationAsync(assistantId, request.Messages, cancellationToken);
+        if (prepared is null)
             return NotFound();
 
-        return Ok(await chat.CompleteAsync(conversation, cancellationToken));
+        return Ok(await chat.CompleteAsync(prepared, cancellationToken));
     }
 
     // POST /api/assistants/{id}/playground/chat/stream
-    // SERVER-SENT EVENTS (SSE): one long HTTP response (Content-Type: text/event-stream) in which the server
-    // writes small "data: {...}" events as tokens are generated. The browser shows text while the model is
-    // still writing. One-way (server → client), plain HTTP, so it passes through proxies (incl. Vite's).
+    // SERVER-SENT EVENTS (see ChatStreaming): the browser shows text while the model is still writing.
+    // One-way (server → client), plain HTTP, so it passes through proxies (incl. Vite's).
     //
     // Events: {"type":"delta","text":"..."}  → append to the reply
-    //         {"type":"done", ...stats}       → finished
+    //         {"type":"done", ...stats, sources} → finished (sources = the excerpts the model was given)
     //         {"type":"error","message":"..."} → failed after streaming had started
     [HttpPost("chat/stream")]
     [Produces("text/event-stream")]
@@ -47,79 +41,28 @@ public sealed class PlaygroundController(IAssistantChatService chat) : Controlle
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IResult> ChatStream(Guid assistantId, PlaygroundChatRequest request, CancellationToken cancellationToken)
     {
-        var conversation = await chat.BuildConversationAsync(assistantId, request.Messages, cancellationToken);
-        if (conversation is null)
+        var prepared = await chat.BuildConversationAsync(assistantId, request.Messages, cancellationToken);
+        if (prepared is null)
             return TypedResults.NotFound();
 
-        var stopwatch = Stopwatch.StartNew();
-        var updates = chat.StreamAsync(conversation, cancellationToken).GetAsyncEnumerator(cancellationToken);
-
-        // Wait for the FIRST update before committing to a 200 response. If Ollama is down or the model is
-        // missing, AiUnavailableException is thrown HERE, while we can still answer 503 with ProblemDetails.
-        // Once the first event is written, the status code is fixed at 200 and errors must travel as events.
-        bool hasFirst;
-        try
-        {
-            hasFirst = await updates.MoveNextAsync();
-        }
-        catch
-        {
-            await updates.DisposeAsync();
-            throw;
-        }
-
-        return TypedResults.ServerSentEvents(Events(updates, hasFirst, stopwatch, cancellationToken));
-    }
-
-    private static async IAsyncEnumerable<SseItem<PlaygroundStreamEvent>> Events(
-        IAsyncEnumerator<ChatResponseUpdate> updates, bool hasCurrent, Stopwatch stopwatch,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        await using var _ = updates;
-        string? model = null;
-        UsageDetails? usage = null;
-
-        while (hasCurrent)
-        {
-            var update = updates.Current;
-            model ??= update.ModelId;
-            foreach (var u in update.Contents.OfType<UsageContent>())
-                usage = u.Details;   // the final update carries the token counts
-
-            if (!string.IsNullOrEmpty(update.Text))
-                yield return new SseItem<PlaygroundStreamEvent>(PlaygroundStreamEvent.Delta(update.Text));
-
-            string? error = null;
-            try
-            {
-                hasCurrent = await updates.MoveNextAsync();
-            }
-            catch (AiUnavailableException ex)
-            {
-                error = ex.Message;
-                hasCurrent = false;
-            }
-
-            if (error is not null)
-            {
-                yield return new SseItem<PlaygroundStreamEvent>(PlaygroundStreamEvent.Error(error));
-                yield break;
-            }
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        yield return new SseItem<PlaygroundStreamEvent>(PlaygroundStreamEvent.Done(
-            model, stopwatch.ElapsedMilliseconds, usage?.InputTokenCount, usage?.OutputTokenCount));
+        return await ChatStreaming.ToServerSentEventsAsync(chat.StreamAsync(prepared, cancellationToken),
+            new ChatEventFactory<PlaygroundStreamEvent>(
+                PlaygroundStreamEvent.Delta,
+                PlaygroundStreamEvent.Error,
+                s => PlaygroundStreamEvent.Done(s.Model, s.DurationMs, s.InputTokens, s.OutputTokens, prepared.Sources)),
+            cancellationToken);
     }
 }
 
 // One SSE event payload, serialized as camelCase JSON in the "data:" line.
 public sealed record PlaygroundStreamEvent(
     string Type, string? Text = null, string? Message = null,
-    string? Model = null, long? DurationMs = null, long? InputTokens = null, long? OutputTokens = null)
+    string? Model = null, long? DurationMs = null, long? InputTokens = null, long? OutputTokens = null,
+    IReadOnlyList<ChatSource>? Sources = null)
 {
     public static PlaygroundStreamEvent Delta(string text) => new("delta", Text: text);
     public static PlaygroundStreamEvent Error(string message) => new("error", Message: message);
-    public static PlaygroundStreamEvent Done(string? model, long durationMs, long? inputTokens, long? outputTokens) =>
-        new("done", Model: model, DurationMs: durationMs, InputTokens: inputTokens, OutputTokens: outputTokens);
+    public static PlaygroundStreamEvent Done(
+        string? model, long durationMs, long? inputTokens, long? outputTokens, IReadOnlyList<ChatSource> sources) =>
+        new("done", Model: model, DurationMs: durationMs, InputTokens: inputTokens, OutputTokens: outputTokens, Sources: sources);
 }

@@ -1,5 +1,5 @@
 {
-  "description": "Evaluation set for the Stride Shoes sample knowledge base (fictional). 'source' = the document that holds the answer (null = not covered: the assistant should say it doesn't have that information). 'expect' = words or numbers a correct answer must contain (all of them, case-insensitive). Phrasings deliberately avoid the documents' exact wording, to test search by meaning.",
+  "description": "Evaluation set for the Stride Shoes sample knowledge base (fictional). 'source' = the document that holds the answer (null = not covered: the assistant should say it doesn't have that information). 'expect' = words or numbers a correct answer must contain (all of them, case-insensitive). Phrasings deliberately avoid the documents' exact wording, to test search by meaning. 'a|b' in expect = either is fine.",
   "questions": [
     { "id": "returns-window", "question": "How long do I have to send shoes back?", "source": "returns-and-refunds.txt", "expect": ["30"] },
     { "id": "returns-worn", "question": "I wore my sneakers outside twice, can I still return them?", "source": "returns-and-refunds.txt", "expect": ["faulty"] },
@@ -14,7 +14,7 @@
     { "id": "customs", "question": "Will I have to pay import taxes when my parcel reaches the US?", "source": "shipping-and-delivery.pdf", "expect": ["duties"] },
     { "id": "cancel-order", "question": "I just placed an order by mistake, can I cancel it?", "source": "shipping-and-delivery.pdf", "expect": ["1 hour"] },
     { "id": "between-sizes", "question": "I'm between two sizes, which one should I pick?", "source": "sizing-and-care-guide.docx", "expect": ["larger"] },
-    { "id": "washing-machine", "question": "Can I put my running shoes in the washing machine?", "source": "sizing-and-care-guide.docx", "expect": ["never"] },
+    { "id": "washing-machine", "question": "Can I put my running shoes in the washing machine?", "source": "sizing-and-care-guide.docx", "expect": ["never|do not|don't"] },
     { "id": "suede-care", "question": "How do I clean suede boots?", "source": "sizing-and-care-guide.docx", "expect": ["brush"] },
     { "id": "wide-fit", "question": "Do you make wide versions of your running shoes?", "source": "sizing-and-care-guide.docx", "expect": ["wide"] },
     { "id": "warranty-length", "question": "How long is the guarantee on your shoes?", "source": "warranty-and-repairs.pdf", "expect": ["12"] },
