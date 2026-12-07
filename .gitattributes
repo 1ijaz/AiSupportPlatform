@@ -1,0 +1,3 @@
+# Binary documents: never convert line endings (would corrupt PDF byte offsets)
+*.pdf binary
+*.docx binary
