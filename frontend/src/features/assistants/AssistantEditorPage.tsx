@@ -201,8 +201,15 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
 
         {!isNew && (
           <div className="readonly-field">
-            <span className="muted small">Public key (used in the customer chat link, Phase 7)</span>
-            <code>{loaded!.publicKey}</code>
+            <span className="muted small">Customer chat link (share it with customers; works while the assistant is active)</span>
+            <code>{`${window.location.origin}/chat/${loaded!.publicKey}`}</code>
+            {loaded!.isActive ? (
+              <a href={`/chat/${loaded!.publicKey}`} target="_blank" rel="noreferrer">
+                Open customer chat
+              </a>
+            ) : (
+              <span className="muted small">Activate and save the assistant to open the customer chat.</span>
+            )}
           </div>
         )}
 

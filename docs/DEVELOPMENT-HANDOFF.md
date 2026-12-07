@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-07 · **Last completed chunk:** 7.3 · **Next chunk:** 7.4 (Phase 7 approved as a whole: do all chunks, commit each)
+**Last updated:** 2026-12-07 · **Last completed chunk:** 7.4 · **Next chunk:** 7.5 (Phase 7 approved as a whole: do all chunks, commit each)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -28,13 +28,13 @@ PostgreSQL; **Test search** on the knowledge base page shows the chunks closest 
 Chunk 7.1: `AI/Retrieval/KnowledgeRetriever` (top-k above a minimum score) is shared by Test search, which now marks the
 chunks the assistant would use. A sample knowledge base (`samples/`) and `tools/evaluate-rag.mjs` measure retrieval.
 Chunk 7.2: the playground answers FROM the knowledge base (grounded prompt with numbered sources, "I don't have that
-information" rule) and lists the excerpts used. Chunk 7.3: anonymous public chat API by public key. Conversations are not stored yet.
+information" rule) and lists the excerpts used. Chunks 7.3–7.4: anonymous public chat API by public key and the customer page `/chat/:publicKey`. Conversations are not stored yet.
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 and 7.3 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2–7.4 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -119,6 +119,7 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
 | `auth/authContext.ts` | `AuthContext` + `useAuth()` (separate file for Fast Refresh) |
 | `auth/RouteGuards.tsx` | `ProtectedRoute` (→ /login with `state.from`), `GuestOnlyRoute` (→ /) |
 | `auth/tokenStorage.ts` | localStorage key `aisupport.auth` (`accessToken`, `expiresAtUtc`); trade-off documented |
+| `features/chat/CustomerChatPage.tsx` | `/chat/:publicKey` (route outside `Layout` and guards): header (business + assistant), welcome, streaming with Stop, file-name sources, friendly 404/429; `api/publicChatApi.ts` mirrors the public API |
 | `features/chat/` | `useStreamingChat<TDone>` (messages, send with history ≤ 20, Stop, abort on unmount; shared by playground and customer chat); `SourceList` (sources under an answer; part and score when given) |
 | `features/assistants/` | `AssistantsListPage` (table, badges, empty state); `AssistantEditorPage` (create/edit; keyed by id; counters, toggle, public key, confirmed delete, links "Knowledge base" + "Test in playground"); `AssistantPlaygroundPage` (`/assistants/:id/playground`: streaming chat, Stop via AbortController, per-reply stats, error bubbles); `KnowledgeBasePage` (`/assistants/:id/knowledge`: drag & drop / multi-file picker, client checks, sequential uploads, rejected-file messages, status badges Queued/Processing/Ready/Failed, polling every 2 s while in progress, Retry, Delete) |
 | `features/assistants/KnowledgeSearchPanel.tsx` | "Test search" card on the knowledge base page (shown once a document is Ready): question → ranked chunks with file, chunk number, score and text; aborts a superseded search |
@@ -145,6 +146,10 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunk 7.4: frontend build + lint clean. Browser (real model): customer chat 12/12 (playground sources, editor link, anonymous
+page, streaming, grounded PayPal answer, London refused correctly, unknown link, deactivation closes it); playground 7/7
+(regression after the hook refactor).
+
 Chunk 7.3: `dotnet test` 229/229. Live: public POSTs 11+ within a minute → 429; malformed key → 404.
 
 Chunk 7.2: `dotnet test` 222/222. Real model (qwen3.5:2b): `evaluate-rag.mjs answers` 28/32 (answerable 23/27, unanswerable
@@ -192,9 +197,9 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 7.4 (customer chat page)
-Standalone route `/chat/:publicKey` outside the admin layout: header (business, assistant), welcome message, streaming
-with Stop, sources, friendly 404/429 messages; link from the assistant editor. Then 7.5 citations + tuning.
+## Exact next task: Chunk 7.5 (citations + tuning)
+Ask the model to cite sources as [n]; read the cited numbers back (customer sees only cited, de-duplicated files; playground
+marks cited); measure TopK 2/3/4 for accuracy vs. speed with `evaluate-rag.mjs answers` and record the result.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).

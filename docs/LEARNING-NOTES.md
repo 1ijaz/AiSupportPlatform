@@ -660,6 +660,20 @@ The LLM is a **smart new support employee who knows nothing about your company**
   Verified live: requests 11+ in a minute → 429. (An integration test with a second test host was removed: it started a
   second Hangfire server on the shared database, which stole other tests' jobs; 14 unrelated tests timed out.)
 
+### Chunk 7.4: The customer chat page
+- **A standalone route** `/chat/:publicKey`, declared outside `<Layout>` and outside the auth guards: no admin header, no
+  sign-in, its own narrow card layout. A business shares the link (shown in the assistant editor, "Open customer chat"
+  while active); embedding it in a website comes later.
+- **One chat hook, two pages:** `useStreamingChat<TDone>` holds what the playground already did (history ≤ 20 turns, streamed
+  deltas, Stop via `AbortController`, abort on unmount); the pages differ only in their API call and what they show from
+  the `done` event (playground: stats, sources with part and score; customer: file names only).
+- **Customer-friendly failures:** unknown/inactive → "This chat is not available…"; 429 → "You are sending messages too
+  quickly"; 503 → the server's generic message.
+- **Browser test** (real model, Chrome): 12/12, including a fresh not-signed-in browser context, streaming, a grounded
+  answer ("Yes, we accept PayPal!" with `faq.txt` as source), "Do you have a store in London?" → "No… only Toronto and
+  Chicago", and the link closing when the assistant is deactivated. The screenshots showed the next problem: the source list
+  repeats files and lists everything retrieved, not what the answer used. That's 7.5.
+
 ---
 
 ## Part E: Interview Notes

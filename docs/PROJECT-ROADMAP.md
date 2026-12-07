@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 7 in progress: 7.1–7.3 done (retrieval, grounded answers, public chat API). Next: **Chunk 7.4**.
+**Current status:** Phase 7 in progress: 7.1–7.4 done (retrieval, grounded answers, public chat API, customer chat page). Next: **Chunk 7.5**.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -56,7 +56,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 7.1 Retrieval service: embed question → filtered top-k search → score threshold (+ sample knowledge base and `tools/evaluate-rag.mjs`)
 - ✅ 7.2 Grounded prompt construction; "I don't have that information" behaviour. *Concepts: grounding, hallucination, prompt injection*
 - ✅ 7.3 Public customer chat endpoint (by assistant public key), anonymous, rate-limited, streaming
-- ⬜ 7.4 Customer-facing chat page (standalone route, welcome message)
+- ✅ 7.4 Customer-facing chat page (standalone route, welcome message)
 - ⬜ 7.5 Source citations + small RAG evaluation set; tune chunk size / top-k / threshold
 
 ## Phase 8: Conversation Management

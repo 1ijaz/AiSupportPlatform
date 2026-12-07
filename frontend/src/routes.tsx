@@ -5,6 +5,7 @@ import { AssistantEditorPage } from './features/assistants/AssistantEditorPage'
 import { AssistantPlaygroundPage } from './features/assistants/AssistantPlaygroundPage'
 import { KnowledgeBasePage } from './features/assistants/KnowledgeBasePage'
 import { AssistantsListPage } from './features/assistants/AssistantsListPage'
+import { CustomerChatPage } from './features/chat/CustomerChatPage'
 import { BusinessProfilePage } from './pages/BusinessProfilePage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
@@ -13,9 +14,9 @@ import { RegisterPage } from './pages/RegisterPage'
 
 // All routes in one place. Pages are nested under <Layout> so they share the header.
 // Guard routes have no path of their own: they only decide whether their children may render.
-// Upcoming: /knowledge-base (5.4), and a separate, layout-less public route
-// for the customer chat widget (7.4).
+// The customer chat is a separate, layout-less PUBLIC route: no header, no sign-in.
 export const router = createBrowserRouter([
+  { path: '/chat/:publicKey', element: <CustomerChatPage />, errorElement: <NotFoundPage /> },
   {
     path: '/',
     element: <Layout />,

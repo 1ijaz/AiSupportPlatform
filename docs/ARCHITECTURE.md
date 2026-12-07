@@ -63,7 +63,7 @@ frontend/src/
 ├── api/          # ✅ httpClient.ts (the ONLY fetch caller) + one typed module per backend area (systemApi.ts, ...)
 ├── auth/         # ✅ AuthProvider, authContext (useAuth), RouteGuards (Protected/GuestOnly), tokenStorage
 ├── components/   # ✅ Layout, StatusMessage (Spinner, ErrorMessage)
-├── features/     # ✅ assistants/ (list, editor, playground, knowledge base + test search); chat/, conversations/, dashboard/ (as built)
+├── features/     # ✅ assistants/ (list, editor, playground, knowledge base + test search); chat/ (customer chat page /chat/:publicKey, useStreamingChat, SourceList); conversations/, dashboard/ (as built)
 ├── pages/        # ✅ HomePage (protected), LoginPage, RegisterPage, NotFoundPage
 ├── routes.tsx    # ✅ createBrowserRouter route table
 └── main.tsx      # ✅ RouterProvider (from 'react-router/dom')
