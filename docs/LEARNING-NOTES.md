@@ -726,9 +726,28 @@ on a laptop CPU. Known weak spots: small-model injection resistance and occasion
 - **Browser test** (real model): 21/21, including Stop → reload → the partial answer comes back marked "Stopped", cited
   sources restored, continuing after a reload, and "New conversation".
 
+### Chunk 8.2: Conversation APIs
+- **Endpoints** (signed in, tenant-filtered): `GET /api/conversations` (filters + paging), `GET /api/conversations/{id}`
+  (transcript with outcomes and the FULL sources: document id, chunk, score, which customers never see),
+  `PUT /api/conversations/{id}/status`, `DELETE /api/conversations/{id}`.
+- **Paging:** `page`/`pageSize` (≤ 100, validated → 400) and a `totalCount`, ordered by last activity then id. The id
+  tie-breaker matters: without a unique final sort key, rows with equal timestamps can swap between page requests and appear
+  twice or never. OFFSET paging re-scans the skipped rows; for very large tables use keyset paging ("rows after X").
+- **Search with LIKE needs escaping:** `ILIKE '%' || q || '%'` treats `%` and `_` in the user's text as wildcards
+  ("100%" would match anything starting with "100"). The service escapes them and passes the escape character.
+- **Status as a sub-resource** (`PUT …/status`) rather than a general PUT of the conversation: the transcript isn't
+  editable, and a narrow endpoint can't accidentally change anything else. A customer writing to a Resolved conversation
+  reopens it (Escalated stays: it still needs a human).
+- **Status in the query string** binds to the enum, so `?status=Bogus` is a 400 from model binding, no code needed.
+- Deleting a conversation also ends the customer's access (their token now finds nothing → 404 → their page starts afresh);
+  deleting an assistant deletes its conversations (database cascade).
+
 ---
 
 ## Part E: Interview Notes
+- *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and
+  can skip/duplicate rows when data changes between requests; keyset ("WHERE (time, id) < (last seen) LIMIT n") is fast at any
+  depth and stable, but only does next/previous. Either way, sort by a unique key at the end.
 - *"How does a chatbot remember the conversation?"* It doesn't: the model is stateless. The application stores the messages
   and sends the recent ones with every request (a window, because each one costs prompt time). Keep the history on the
   server, so clients can't rewrite what "the assistant said".

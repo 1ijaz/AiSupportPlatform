@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 8 in progress: 8.1 done (customer conversations stored; prompt history from the database). Next: **8.2** conversation APIs with status.
+**Current status:** Phase 8 in progress: 8.1 (stored conversations, history from the database) and 8.2 (conversation APIs with status) done. Next: **8.3** admin conversations UI.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -61,7 +61,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 
 ## Phase 8: Conversation Management
 - ✅ 8.1 `Conversation` + `Message` entities; persist chats; include recent history in prompt. *Concept: LLMs are stateless*
-- ⬜ 8.2 Conversation list/detail APIs; status (Open / Resolved / Escalated)
+- ✅ 8.2 Conversation list/detail APIs; status (Open / Resolved / Escalated)
 - ⬜ 8.3 Admin conversations UI
 
 ## Phase 9: AI Function Calling
