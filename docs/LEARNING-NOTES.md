@@ -742,9 +742,30 @@ on a laptop CPU. Known weak spots: small-model injection resistance and occasion
 - Deleting a conversation also ends the customer's access (their token now finds nothing → 404 → their page starts afresh);
   deleting an assistant deletes its conversations (database cascade).
 
+### Chunk 8.3: The conversations UI
+- **Filters in the URL** (`useSearchParams`): `/conversations?status=Resolved&q=paypal&page=2` survives a reload, can be
+  bookmarked or shared with a colleague, and Back steps through earlier filters. Changing a filter resets the page to 1.
+- **Loading without setState in an effect:** each loaded result remembers which query it belongs to; if the current query
+  differs, the page renders "loading". (The linter flags a synchronous `setState` at the top of an effect: it costs an
+  extra render and is usually derivable.)
+- **The business sees more than the customer:** every excerpt with its part and score, and how each reply ended
+  (Stopped, Failed), which is what you need to judge answer quality and spot knowledge gaps.
+- **Status actions** show only the transitions that make sense (Resolved → Reopen/Escalate…), and Delete asks first.
+- **Browser test** (real model): 16/16: empty state, list row, pager, transcript order, sources with scores, Stopped label,
+  resolve, URL status filter, text search, the customer writing again reopens it, escalate, another business gets "does not
+  exist" and an empty list, delete, and the customer's page starting afresh. Screenshots caught two styling bugs (an
+  unreadable timestamp on blue bubbles, unstyled filter controls) that no assertion would have.
+
+### Phase 8 summary
+Conversations are now first-class data: stored server-side (so the prompt history can't be forged), owned by anonymous
+customers through a secret token, and reviewable by the business with status tracking. The next phases build on this:
+tools (Phase 9) will act within a conversation, and escalation will be set by the AI itself.
+
 ---
 
 ## Part E: Interview Notes
+- *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes
+  views shareable and bookmarkable and gives Back/Forward for free; component state only for transient UI.
 - *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and
   can skip/duplicate rows when data changes between requests; keyset ("WHERE (time, id) < (last seen) LIMIT n") is fast at any
   depth and stable, but only does next/previous. Either way, sort by a unique key at the end.

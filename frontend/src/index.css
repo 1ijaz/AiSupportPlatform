@@ -295,3 +295,24 @@ button.danger { color: var(--error-text); border-color: var(--error-text); backg
 }
 .customer-chat-footer { margin: 0.5rem 0 0; font-size: 0.75rem; color: var(--muted); text-align: center; }
 .bubble .sources { white-space: normal; }
+
+/* Conversations (8.3) */
+.badge-open { background: var(--border); color: var(--text, inherit); }
+.badge-resolved { background: var(--success-bg); color: var(--success-text); }
+.badge-escalated { background: var(--error-bg); color: var(--error-text); }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-bottom: 1rem; }
+.filters label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9em; }
+.filters .grow { flex: 1; min-width: 12rem; }
+.pager { display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; margin-top: 0.75rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 1rem; }
+.transcript { display: flex; flex-direction: column; gap: 0.6rem; }
+.filters input, .filters select {
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+.filters input:focus, .filters select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bubble-user .bubble-meta { color: rgba(255, 255, 255, 0.8); }

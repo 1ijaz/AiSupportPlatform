@@ -195,5 +195,6 @@ http://localhost:5080/hangfire (Development, local requests only). Scanned PDFs 
 use without signing in (rate limited to 10 messages a minute per IP). Answers come from the knowledge base and show the files
 they cited. Conversations are **stored** on the server: the browser remembers its conversation (id + a secret token, in
 localStorage), so reloading the page shows it again and continues it; **New conversation** starts afresh.
-The business reads them through `/api/conversations` (list with `assistantId`, `status`, `q`, `page`, `pageSize` filters;
+The business reads them under **Conversations** (filter by assistant, status or text; open one to see the transcript, how
+each answer ended and the excerpts it used with scores; Mark resolved / Escalate / Reopen / Delete), backed by `/api/conversations` (list with `assistantId`, `status`, `q`, `page`, `pageSize` filters;
 transcript; `PUT /api/conversations/{id}/status` Open / Resolved / Escalated; `DELETE`).

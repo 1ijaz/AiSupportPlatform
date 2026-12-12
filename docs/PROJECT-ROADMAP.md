@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 8 in progress: 8.1 (stored conversations, history from the database) and 8.2 (conversation APIs with status) done. Next: **8.3** admin conversations UI.
+**Current status:** Phase 8 complete (8.1–8.3): customer conversations are stored (history in the prompt comes from the database), with APIs and an admin UI to review them and set their status. Awaiting approval to start **Phase 9**.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -62,7 +62,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 ## Phase 8: Conversation Management
 - ✅ 8.1 `Conversation` + `Message` entities; persist chats; include recent history in prompt. *Concept: LLMs are stateless*
 - ✅ 8.2 Conversation list/detail APIs; status (Open / Resolved / Escalated)
-- ⬜ 8.3 Admin conversations UI
+- ✅ 8.3 Admin conversations UI
 
 ## Phase 9: AI Function Calling
 - ⬜ 9.1 Concept + first read-only tool (product info) with `AIFunction` + `FunctionInvokingChatClient`; tenant-scoped
@@ -94,3 +94,33 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 | 1.1 | 2026-11-30 | Git repo, `AiSupport.slnx`, `AiSupport.Api` (net10.0), `/health`, `/api/system/info`, OpenAPI + Scalar 3.4.0 |
 | 1.2 | 2026-11-30 | Vite 8 + React 19 + TS 7 app; React Router 8; `httpClient` API layer; dev proxy; Home page calls `/api/system/info` |
 | 1.3 | 2026-11-30 | `GlobalExceptionHandler` + ProblemDetails (incl. 404s); options pattern (`CorsSettings`, validated on start); config-driven CORS; HTTP request logging; user-secrets initialised |
+| 1.4 | 2026-11-30 | Local PostgreSQL 18 (native) + Qdrant (Docker) with readiness health checks (`f494991`) |
+| 2.1 | 2026-11-30 | EF Core + Npgsql, `AppDbContext`, `Business`, first migration (`cc595ab`) |
+| 2.2 | 2026-12-01 | ASP.NET Core Identity, `AppUser` linked to `Business` (`d22ed00`) |
+| 2.3 | 2026-12-01 | Register/login with JWT issuing and validation (`f0cea1d`) |
+| 2.4 | 2026-12-01 | Multi-tenancy: tenant context, named query filters, isolation tests (`47835cb`) |
+| 2.5 | 2026-12-01 | Frontend auth: login/register, `AuthProvider`, protected routes (`725d4ac`) |
+| 3.1 | 2026-12-01 | Business profile API and page (`6605047`) |
+| 3.2 | 2026-12-01 | `Assistant` entity, CRUD API, tenant write guard (`447a8b9`) |
+| 3.3 | 2026-12-01 | Assistant management UI (`6cfd0c8`) |
+| 3.4 | 2026-12-01 | Domain validation, friendly messages, unit test project (`5c4a341`) |
+| 4.1–4.2 | 2026-12-02 | Ollama on D:, model benchmark tool, qwen3.5:2b chosen (`7bea4e7`) |
+| 4.3–4.6 | 2026-12-02 | `IChatClient` integration, chat service, SSE playground API (`d45fc0a`) |
+| 4.7 | 2026-12-02 | Streaming playground UI (`92980e7`) |
+| 5.1 | 2026-12-03 | `Document` entity, local file storage, validated uploads (`4643d10`) |
+| 5.2 | 2026-12-03 | Text extraction for TXT, PDF, DOCX (`d5d15d2`) |
+| 5.3 | 2026-12-03 | Hangfire background processing, document status lifecycle (`36ae82a`) |
+| 5.4 | 2026-12-03 | Knowledge base UI (`c45c1b4`) |
+| 6.1 | 2026-12-03 | Text chunking with overlap and natural boundaries (`40f91f3`) |
+| 6.2 | 2026-12-03 | Embeddings with `nomic-embed-text`, similarity demo (`3cec752`) |
+| 6.3 | 2026-12-03 | Qdrant vector store with tenant-enforced filters (`9a2df27`) |
+| 6.4 | 2026-12-03 | Ingestion pipeline: extract → chunk → embed → store (`d3726a8`) |
+| 6.5 | 2026-12-03 | Vector cleanup on delete, semantic search API and UI (`2a54930`) |
+| 7.1 | 2026-12-07 | Retrieval service, sample knowledge base, retrieval evaluation (`1d1572f`) |
+| 7.2 | 2026-12-07 | Grounded answers, sources, injection testing (`eb5addf`) |
+| 7.3 | 2026-12-07 | Anonymous public chat API by public key (`692ae6a`) |
+| 7.4 | 2026-12-07 | Customer chat page `/chat/:publicKey` (`9a30a51`) |
+| 7.5 | 2026-12-08 | Citations, TopK measured (kept 4) (`4f3816a`) |
+| 8.1 | 2026-12-12 | Stored conversations; prompt history from the DB; access tokens; reload/continue (`e26e54d`) |
+| 8.2 | 2026-12-12 | `/api/conversations`: filters, paging, transcript, status, delete (`9cfcd4a`) |
+| 8.3 | 2026-12-12 | Admin Conversations UI: list with URL filters and pager, detail with outcomes, sources and status actions |

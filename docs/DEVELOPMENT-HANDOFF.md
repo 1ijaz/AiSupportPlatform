@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-12 · **Last completed chunk:** 8.2 · **Next chunk:** 8.3 (Phase 8 approved as a whole: do all chunks, commit each)
+**Last updated:** 2026-12-12 · **Last completed chunk:** 8.3 (Phase 8 done) · **Next chunk:** 9.1 (awaiting approval)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -31,13 +31,14 @@ Chunk 7.2: the playground answers FROM the knowledge base (grounded prompt with 
 information" rule) and lists the excerpts used. Chunks 7.3–7.4: anonymous public chat API by public key and the customer page `/chat/:publicKey`.
 Chunk 8.1: customer conversations are STORED (`Conversation` + `ConversationMessage`); the client sends only its new message
 and the prompt history (last 10) comes from the database; anonymous ownership via a secret access token (hash stored).
-Chunk 8.2: `/api/conversations` for the business: list (filters, paging), transcript, status, delete.
+Chunk 8.2: `/api/conversations` for the business: list (filters, paging), transcript, status, delete. Chunk 8.3: the
+admin **Conversations** pages.
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -139,6 +140,7 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
 | `features/chat/` | `useStreamingChat<TDone>` (messages, send with history ≤ 20, Stop, abort on unmount, `restore`; shared by playground and customer chat); `SourceList` (sources under an answer; part and score when given) |
 | `features/assistants/` | `AssistantsListPage` (table, badges, empty state); `AssistantEditorPage` (create/edit; keyed by id; counters, toggle, public key, confirmed delete, links "Knowledge base" + "Test in playground"); `AssistantPlaygroundPage` (`/assistants/:id/playground`: streaming chat, Stop via AbortController, per-reply stats, error bubbles); `KnowledgeBasePage` (`/assistants/:id/knowledge`: drag & drop / multi-file picker, client checks, sequential uploads, rejected-file messages, status badges Queued/Processing/Ready/Failed, polling every 2 s while in progress, Retry, Delete) |
 | `features/assistants/KnowledgeSearchPanel.tsx` | "Test search" card on the knowledge base page (shown once a document is Ready): question → ranked chunks with file, chunk number, score and text; aborts a superseded search |
+| `features/conversations/` | `ConversationsListPage` (`/conversations`: filters assistant/status/text in the URL via `useSearchParams`, page reset on filter change, table, `Pager` "1–20 of N", empty states; loading derived from the loaded result's query key); `ConversationDetailPage` (`/conversations/:id`, keyed by id: header with assistant link, times, status badge; Mark resolved / Escalate / Reopen (only valid transitions) and confirmed Delete → back to the list; transcript with outcome labels and `SourceList` part + score); `ConversationStatusBadge`. Nav link "Conversations" in `Layout`. `api/conversationsApi.ts` mirrors the contracts |
 | `api/documentsApi.ts` | list / upload (`FormData`, part "file") / reprocess / delete / search (+ `chunkCount`); `documentLimits`, `checkFileBeforeUpload`. `httpClient.postForm` sends FormData without forcing a Content-Type |
 | `pages/` | `HomePage` (protected), `LoginPage`, `RegisterPage`, `BusinessProfilePage`, `NotFoundPage` |
 | `routes.tsx`, `main.tsx` | Route table with guard layout routes; `AuthProvider` wraps `RouterProvider` |
@@ -162,6 +164,10 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunk 8.3 / Phase 8 end: `dotnet test` 264/264; frontend build + lint clean. Browser (real model): conversations 16/16,
+customer chat 21/21 (regression, includes the playground with sources). Dev data cleaned afterwards (cleanup script now also
+counts conversations; deleting assistants cascades to them).
+
 Chunk 8.2: `dotnet test` 264/264 (API only; the UI comes in 8.3).
 
 Chunk 8.1: `dotnet test` 252/252; frontend build + lint clean; migration `AddConversations` applied to the dev DB. Browser
@@ -224,10 +230,10 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 8.3 (Phase 8 approved)
-8.3: admin Conversations UI (nav, list with filters/paging, detail with transcript, sources, outcomes, status buttons,
-delete) + browser E2E; backfill the roadmap's Completed Chunks Log from git history. At phase end: full tests, E2E, clean dev
-data (the cleanup script must delete conversations before businesses: the business FK is Restrict).
+## Exact next task: Phase 9 (awaiting approval)
+Phase 8 is complete. Next per docs/PROJECT-ROADMAP.md: Phase 9, AI function calling (start with 9.1). Re-read the roadmap's
+Phase 9 section, propose the chunk plan, and wait for the user's go-ahead. Browser E2E scripts live in the session scratchpad
+and can be lost when it is cleaned (it happened once in 8.1); `playwright-core` is installed there with `npm install --no-save`.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).

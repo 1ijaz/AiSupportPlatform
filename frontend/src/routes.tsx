@@ -6,6 +6,8 @@ import { AssistantPlaygroundPage } from './features/assistants/AssistantPlaygrou
 import { KnowledgeBasePage } from './features/assistants/KnowledgeBasePage'
 import { AssistantsListPage } from './features/assistants/AssistantsListPage'
 import { CustomerChatPage } from './features/chat/CustomerChatPage'
+import { ConversationDetailPage } from './features/conversations/ConversationDetailPage'
+import { ConversationsListPage } from './features/conversations/ConversationsListPage'
 import { BusinessProfilePage } from './pages/BusinessProfilePage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
@@ -39,6 +41,8 @@ export const router = createBrowserRouter([
           { path: 'assistants/:id', element: <AssistantEditorPage /> },
           { path: 'assistants/:id/playground', element: <AssistantPlaygroundPage /> },
           { path: 'assistants/:id/knowledge', element: <KnowledgeBasePage /> },
+          { path: 'conversations', element: <ConversationsListPage /> },
+          { path: 'conversations/:id', element: <ConversationDetailPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },
