@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-07 · **Last completed chunk:** 7.5 (Phase 7 done) · **Next chunk:** 8.1 (awaiting approval) (Phase 7 approved as a whole: do all chunks, commit each)
+**Last updated:** 2026-12-12 · **Last completed chunk:** 8.1 · **Next chunk:** 8.2 (Phase 8 approved as a whole: do all chunks, commit each)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -28,13 +28,15 @@ PostgreSQL; **Test search** on the knowledge base page shows the chunks closest 
 Chunk 7.1: `AI/Retrieval/KnowledgeRetriever` (top-k above a minimum score) is shared by Test search, which now marks the
 chunks the assistant would use. A sample knowledge base (`samples/`) and `tools/evaluate-rag.mjs` measure retrieval.
 Chunk 7.2: the playground answers FROM the knowledge base (grounded prompt with numbered sources, "I don't have that
-information" rule) and lists the excerpts used. Chunks 7.3–7.4: anonymous public chat API by public key and the customer page `/chat/:publicKey`. Conversations are not stored yet.
+information" rule) and lists the excerpts used. Chunks 7.3–7.4: anonymous public chat API by public key and the customer page `/chat/:publicKey`.
+Chunk 8.1: customer conversations are STORED (`Conversation` + `ConversationMessage`); the client sends only its new message
+and the prompt history (last 10) comes from the database; anonymous ownership via a secret access token (hash stored).
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -54,14 +56,16 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.
 | `Domain/DomainText.cs`, `DomainValidationException.cs` | Trim-then-validate helpers; exception carries the request field name |
 | `Data/AppDbContext.cs` | `IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>`; named `"Tenant"` query filter on `Business` and every `ITenantOwned`; `SaveChanges` overrides run `ApplyTenantRules()` (stamp BusinessId on insert; throw on no tenant / other tenant / moved row) |
 | `Data/Configurations/` | `BusinessConfiguration`, `AssistantConfiguration`, `IdentityConfigurations` (tables `users`, `roles`, ...; unique `ix_users_normalized_email`) |
+| `Domain/Conversation.cs`, `Domain/ConversationMessage.cs` | `Conversation` (`ITenantOwned`; AssistantId FK cascade; `Status` Open/Resolved/Escalated; `Preview` ≤ 200; `MessageCount`, `LastMessageAtUtc`, `StatusChangedAtUtc`; `AccessTokenHash` hex SHA-256; `Start` returns the token once; `HasAccessToken` constant-time; `AddCustomerMessage` (reopens Resolved; refuses when `IsFull`, 200) / `AddAssistantMessage`; `ChangeStatus`). `ConversationMessage` (table `conversation_messages`; `Sequence` unique per conversation; `Role` Customer/Assistant; `Content` ≤ 20,000; `Outcome` Completed/Stopped/Failed; `Sources` = `MessageSource` list as jsonb). Config: `Data/Configurations/ConversationConfigurations.cs` |
 | `Domain/DocumentChunk.cs` | `ITenantOwned`; table `document_chunks` (id = Qdrant point id, `document_id` FK cascade, `chunk_index`, `start_offset`, `text`; unique (document_id, chunk_index)). `Document.ChunkCount` (null unless Ready) |
-| `Data/Migrations/` | `InitialCreate`, `AddIdentity`, `AddAssistants`, `AddDocuments`, `AddDocumentChunks` (all applied to the dev DB). Hangfire creates its own `hangfire` schema at startup (not an EF migration) |
+| `Data/Migrations/` | `InitialCreate`, `AddIdentity`, `AddAssistants`, `AddDocuments`, `AddDocumentChunks`, `AddConversations` (all applied to the dev DB). Hangfire creates its own `hangfire` schema at startup (not an EF migration) |
 | `Features/Auth/` | `AuthController` (register, login, me), `AuthService`, `JwtTokenService`, `AuthContracts` (DTOs) |
 | `Features/Businesses/` | `GET/PUT /api/business` (own business via filter; no id in URL) |
 | `Features/Assistants/` | `/api/assistants` list/get/create (201 + Location)/update (PUT)/delete (204, `ExecuteDeleteAsync`); other tenants' ids → 404 |
-| `Features/PublicChat/PublicChatController.cs` | `[AllowAnonymous]` `api/public/assistants/{publicKey}`: GET → `PublicAssistantResponse(Name, WelcomeMessage, BusinessName)`; POST `chat/stream` (`[EnableRateLimiting("public-chat")]`, `PublicChatRequest` same limits) → SSE `PublicChatEvent` (delta / done with only CITED files `PublicChatSource(FileName, Numbers)` / error with `UnavailableMessage`); 503 ProblemDetails without internal details. `FindActiveAsync`: key format check → `IgnoreQueryFilters(["Tenant"])` active-only lookup → `TenantContext.RunAs` |
+| `Features/PublicChat/PublicChatController.cs` | `[AllowAnonymous]` `api/public/assistants/{publicKey}`: GET → `PublicAssistantResponse(Name, WelcomeMessage, BusinessName)`; POST `chat/stream` (`[EnableRateLimiting("public-chat")]`, `PublicChatRequest` same limits) `PublicChatRequest(Message, ConversationId?, ConversationToken?)` → SSE `PublicChatEvent` (start with `conversationId` + `conversationToken` (new conversations only) / delta / done with only CITED files `PublicChatSource(FileName, Numbers)` / error with `UnavailableMessage`); 503 ProblemDetails without internal details; wrong conversation/token → 404; full or racing → 409. `GET conversations/{id}` + header `X-Conversation-Token` → transcript `PublicConversationResponse`. History: `HistoryMessages` = 10 from the store. `Started` hook saves the customer message, `Completed` saves the reply (outcome + cited `MessageSource`s, `CancellationToken.None`). `FindActiveAsync`: key format check → `IgnoreQueryFilters(["Tenant"])` active-only lookup → `TenantContext.RunAs` |
 | `AI/Prompts/SystemPromptBuilder.cs` | Identity → `<business_instructions>` → optional knowledge (`<sources>` with numbered `<source id document>` blocks + reminder, or "nothing matched") → platform rules (grounding, `DontKnowAnswer`, ignore instructions in sources, never reveal). `Neutralize` stops text closing its block; `PromptSource` record |
-| `Features/Chat/` | `AssistantChatService` (`BuildConversationAsync` → `PreparedChat(Messages, Sources)`: retrieval for the latest user message only when the assistant has a Ready document; system prompt + history → `IChatClient`); `ChatStreaming` (shared SSE helper: waits for the first token, `ChatEventFactory<TEvent>` decides the payloads); `ChatSource` (number, document id, file, chunk index, score, `Cited`) in replies and the `done` event; `Citations.Find` reads `[n]` / `[n, m]` from the finished answer (only numbers that were in the prompt); `ChatSource.MarkCited`; `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
+| `Features/Conversations/ConversationStore.cs` | `IConversationStore` (scoped): `FindForCustomerAsync` (assistant + id + token, else null), `RecentHistoryAsync` (last N, oldest first, Failed/empty excluded), `SaveCustomerMessageAsync` (starts the conversation if needed, returns the new token), `SaveAssistantMessageAsync`, `MessagesAsync`; unique violation → `ConversationBusyException` (409) |
+| `Features/Chat/` | `AssistantChatService` (`BuildConversationAsync` → `PreparedChat(Messages, Sources)`: retrieval for the latest user message only when the assistant has a Ready document; system prompt + history → `IChatClient`); `ChatStreaming` (shared SSE helper: waits for the first token, `ChatEventFactory<TEvent>` decides the payloads; optional `Started` hook (before the 200, may emit a first event) and `Completed` hook (`finally`, `ChatStreamResult(Outcome Completed/Failed/Cancelled, Text)`)); `ChatSource` (number, document id, file, chunk index, score, `Cited`) in replies and the `done` event; `Citations.Find` reads `[n]` / `[n, m]` from the finished answer (only numbers that were in the prompt); `ChatSource.MarkCited`; `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
 | `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Chunking/` (`TextChunker` + `ChunkingSettings` from `Ai:Chunking`: 1,200 chars, 200 overlap, paragraph → line → sentence → word boundaries, `TextChunk(Index, StartOffset, Text)`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`: extract → chunk → embed → `IVectorStore.ReplaceDocumentAsync` → one PostgreSQL transaction (text, chunk rows, Ready) via the execution strategy; any failure removes the document's vectors and chunk rows; `AiUnavailableException` → "…Press Retry"; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
 | `Features/Diagnostics/SystemController.cs` | `GET /api/system/info`; `GET /api/system/throw` (Dev only). `[AllowAnonymous]` |
 | `AI/VectorStore/` | `IVectorStore` (upsert, search with assistant/limit/min score, delete by document/assistant, count) + `QdrantVectorStore` (scoped; business from `ITenantContext` stamped on points and in every filter; no tenant → `TenantViolationException`; gRPC Unavailable → `AiUnavailableException`); `QdrantCollectionInitializer` (singleton, lazy: collection `Qdrant:CollectionName` = `document_chunks`, size `Ai:EmbeddingDimensions`, cosine, UUID payload indexes `business_id` (is_tenant), `assistant_id`, `document_id`; size mismatch → clear error); `VectorPayload` field names. `QdrantClient` singleton (gRPC port) |
@@ -81,7 +85,7 @@ a dummy hash check (timing); register inserts business + user in ONE `SaveChange
 Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup and the public chat's assistant lookup by key
 (both justified in comments). Rate limits: `/api/auth/*` 10/min per IP, public chat messages 10/min per IP.
 
-### Tests, 238 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
+### Tests, 252 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
 - `tests/AiSupport.UnitTests` (no Docker): `Domain/BusinessTests`, `Domain/AssistantTests`, `Auth/JwtTokenServiceTests`
   (`FakeTimeProvider`), `TenantContextTests` (incl. `RunAs`), `AI/SystemPromptBuilderTests`, `AI/ErrorTranslatingChatClientTests`,
   `KnowledgeBase/TextExtractorTests` (real PDFs via PdfPig's `PdfDocumentBuilder`, real DOCX via Open XML SDK),
@@ -108,6 +112,10 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
   customer-safe events and the right tenant; system role → 400; 503 and mid-stream errors without internals; deactivate → 404).
   7.5: `UnitTests/Chat/CitationsTests` (formats, invented numbers ignored, MarkCited); grounded/public tests for cited flags and
   "customers only see cited sources" (FakeChatClient echoes the question, so "[1]" in a question makes a citing answer).
+  8.1: `UnitTests/Domain/ConversationTests` (token/hash, preview, sequences, full, status, reopen); `PublicChat/PublicConversationTests`
+  (start event + both messages stored with the business id; second turn's prompt = DB history; wrong token / other assistant /
+  unknown id → 404 for POST and GET; transcript with cited sources and no internals; 503 stores nothing; mid-stream failure
+  stored as Failed and left out of the next prompt). Public tests send the new `{message}` shape; the old `{messages}` → 400.
 - Mutation checks done: breaking the read filter fails 2 tests; disabling the write guard fails 10. Phase 6: chunker paragraph
   rule, surrogate guard, overlap snap; vector tenant filter in search (4 fail) and delete (2 fail); stale-vector delete; failure
   cleanup; vector delete on document delete: each caught.
@@ -121,8 +129,8 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
 | `auth/authContext.ts` | `AuthContext` + `useAuth()` (separate file for Fast Refresh) |
 | `auth/RouteGuards.tsx` | `ProtectedRoute` (→ /login with `state.from`), `GuestOnlyRoute` (→ /) |
 | `auth/tokenStorage.ts` | localStorage key `aisupport.auth` (`accessToken`, `expiresAtUtc`); trade-off documented |
-| `features/chat/CustomerChatPage.tsx` | `/chat/:publicKey` (route outside `Layout` and guards): header (business + assistant), welcome, streaming with Stop, file-name sources, friendly 404/429; `api/publicChatApi.ts` mirrors the public API |
-| `features/chat/` | `useStreamingChat<TDone>` (messages, send with history ≤ 20, Stop, abort on unmount; shared by playground and customer chat); `SourceList` (sources under an answer; part and score when given) |
+| `features/chat/CustomerChatPage.tsx` | `/chat/:publicKey` (route outside `Layout` and guards): header (business + assistant, **New conversation**), welcome, streaming with Stop, file-name sources, friendly 404/429. Remembers `{id, token}` in localStorage `aisupport.chat.<publicKey>`; restores the transcript on load (404 → forget); a wrapping generator consumes the `start` event and sends only the new message; 404 while continuing → forget + explain. `api/publicChatApi.ts` mirrors the public API (`conversation()` sends `X-Conversation-Token`; `httpClient.get` accepts headers) |
+| `features/chat/` | `useStreamingChat<TDone>` (messages, send with history ≤ 20, Stop, abort on unmount, `restore`; shared by playground and customer chat); `SourceList` (sources under an answer; part and score when given) |
 | `features/assistants/` | `AssistantsListPage` (table, badges, empty state); `AssistantEditorPage` (create/edit; keyed by id; counters, toggle, public key, confirmed delete, links "Knowledge base" + "Test in playground"); `AssistantPlaygroundPage` (`/assistants/:id/playground`: streaming chat, Stop via AbortController, per-reply stats, error bubbles); `KnowledgeBasePage` (`/assistants/:id/knowledge`: drag & drop / multi-file picker, client checks, sequential uploads, rejected-file messages, status badges Queued/Processing/Ready/Failed, polling every 2 s while in progress, Retry, Delete) |
 | `features/assistants/KnowledgeSearchPanel.tsx` | "Test search" card on the knowledge base page (shown once a document is Ready): question → ranked chunks with file, chunk number, score and text; aborts a superseded search |
 | `api/documentsApi.ts` | list / upload (`FormData`, part "file") / reprocess / delete / search (+ `chunkCount`); `documentLimits`, `checkFileBeforeUpload`. `httpClient.postForm` sends FormData without forcing a Content-Type |
@@ -148,6 +156,11 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunk 8.1: `dotnet test` 252/252; frontend build + lint clean; migration `AddConversations` applied to the dev DB. Browser
+(real model): customer chat 21/21 (Phase 7 checks plus: localStorage conversation, reload restores 6 messages incl. a Stopped
+reply and cited sources, continue after reload, New conversation stays new). Playground E2E script was lost with a scratchpad
+cleanup (not rerun; the playground code path is unchanged apart from the shared hook's new `restore`).
+
 Chunk 7.5 / Phase 7 end: `dotnet test` 238/238; frontend build + lint clean. TopK experiment with the real model (table in
 LEARNING-NOTES 7.5): TopK 4 → 24/27 answerable, 5/5 refused, 20/27 cited the right document, median 23 s. Browser: customer
 chat 13/13 (incl. cited sources: "Yes, we accept PayPal [1]." → "[1] faq.txt"), playground 7/7. Dev data cleaned afterwards.
@@ -203,9 +216,13 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Phase 8 (awaiting approval)
-Phase 7 is complete. Next per docs/PROJECT-ROADMAP.md: Phase 8 (start with 8.1). Re-read the roadmap's Phase 8 section,
-propose the chunk plan, and wait for the user's go-ahead. Useful tools: `node tools/evaluate-rag.mjs retrieval|answers|attack`.
+## Exact next task: Chunk 8.2 (Phase 8 approved)
+`ConversationsController` at `/api/conversations` (JWT, tenant-filtered): GET list (filters assistantId, status, q on preview;
+page/pageSize ≤ 100; newest activity first; items with assistant name, status, preview, counts, times; totalCount), GET {id}
+(messages with outcome and full sources: document id, chunk, score), PUT {id}/status, DELETE {id}. Tenant isolation tests.
+Then 8.3: admin Conversations UI (nav, list with filters/paging, detail with transcript, sources, outcomes, status buttons,
+delete) + browser E2E; backfill the roadmap's Completed Chunks Log from git history. At phase end: full tests, E2E, clean dev
+data (the cleanup script must delete conversations before businesses: the business FK is Restrict).
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
@@ -215,7 +232,10 @@ propose the chunk plan, and wait for the user's go-ahead. Useful tools: `node to
 - Small-model limits: `qwen3.5:2b` sometimes invents details that aren't in the instructions (e.g. a shipping rule) and
   offers actions it can't take. RAG (Phases 6–7) and tools (Phase 9) address this; the 4B model is more precise but
   2.6× slower.
-- Playground conversations are not stored (stateless; the client resends history). Persistence comes with Conversations.
+- Playground conversations are not stored (stateless; the client resends history), on purpose: it's a test bench.
+- Customer conversations: losing localStorage (other browser, cleared data) means the customer can't reopen theirs (by design:
+  the token is the only key). If the browser disconnects before the response starts, the customer message is stored without a
+  reply (harmless; the next message continues). Only the latest message is used for retrieval.
 - Documents: no OCR (scanned PDFs fail with a clear message); headers/footers/comments of DOCX are skipped; a crash between
   "file saved" and "row inserted", or a failed file delete, can leave an orphaned file in `.data/uploads` (harmless; a
   cleanup job could sweep them). Processing jobs don't auto-retry (by design); users press Retry.

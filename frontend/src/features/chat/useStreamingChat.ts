@@ -11,8 +11,9 @@ export interface ChatMessageView<TDone> {
   done?: TDone // the "done" event's payload (stats, sources)
 }
 
-// A chat conversation that streams replies: keeps the messages, sends the history (the model is stateless), appends
-// tokens as they arrive, and supports Stop. Leaving the page aborts a running answer.
+// A chat conversation that streams replies: keeps the messages, passes the history to `stream` (the playground sends
+// it all, since the model is stateless; the customer chat sends only the newest message, because the server stores
+// its conversations), appends tokens as they arrive, and supports Stop. Leaving the page aborts a running answer.
 export function useStreamingChat<TDone>(
   stream: (history: ChatTurn[], signal: AbortSignal) => AsyncIterable<StreamEvent<TDone>>,
   describeError: (err: unknown) => string,
@@ -69,5 +70,8 @@ export function useStreamingChat<TDone>(
     send,
     stop: () => abortRef.current?.abort(),
     clear: () => setMessages([]),
+    // Shows messages from earlier (a stored conversation the customer comes back to).
+    restore: (earlier: Omit<ChatMessageView<TDone>, 'id'>[]) =>
+      setMessages(earlier.map((m) => ({ ...m, id: nextId.current++ }))),
   }
 }

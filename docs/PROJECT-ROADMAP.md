@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 7 complete (7.1–7.5): retrieval, grounded answers with citations, public chat API and customer chat page, measured with a sample evaluation set. Awaiting approval to start **Phase 8**.
+**Current status:** Phase 8 in progress: 8.1 done (customer conversations stored; prompt history from the database). Next: **8.2** conversation APIs with status.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -60,7 +60,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 7.5 Source citations + small RAG evaluation set; tune chunk size / top-k / threshold
 
 ## Phase 8: Conversation Management
-- ⬜ 8.1 `Conversation` + `Message` entities; persist chats; include recent history in prompt. *Concept: LLMs are stateless*
+- ✅ 8.1 `Conversation` + `Message` entities; persist chats; include recent history in prompt. *Concept: LLMs are stateless*
 - ⬜ 8.2 Conversation list/detail APIs; status (Open / Resolved / Escalated)
 - ⬜ 8.3 Admin conversations UI
 

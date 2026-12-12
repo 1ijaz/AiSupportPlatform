@@ -22,9 +22,14 @@ public static class ChatStreaming
         // missing, AiUnavailableException is thrown HERE, while we can still answer 503 with ProblemDetails.
         // Once the first event is written, the status code is fixed at 200 and errors must travel as events.
         bool hasFirst;
+        TEvent? startEvent = default;
         try
         {
             hasFirst = await updates.MoveNextAsync();
+            // The model has started: now it's worth saving anything (8.1: the customer's message). Still before the 200,
+            // so a failure here (database down) is an ordinary error response.
+            if (events.Started is not null)
+                startEvent = await events.Started();
         }
         catch
         {
@@ -32,57 +37,89 @@ public static class ChatStreaming
             throw;
         }
 
-        return TypedResults.ServerSentEvents(Events(updates, hasFirst, events, stopwatch, cancellationToken));
+        return TypedResults.ServerSentEvents(Events(updates, hasFirst, startEvent, events, stopwatch, cancellationToken));
     }
 
     private static async IAsyncEnumerable<SseItem<TEvent>> Events<TEvent>(
-        IAsyncEnumerator<ChatResponseUpdate> updates, bool hasCurrent, ChatEventFactory<TEvent> events, Stopwatch stopwatch,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        IAsyncEnumerator<ChatResponseUpdate> updates, bool hasCurrent, TEvent? startEvent, ChatEventFactory<TEvent> events,
+        Stopwatch stopwatch, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await using var _ = updates;
         string? model = null;
         UsageDetails? usage = null;
-        var text = new StringBuilder();   // the whole answer, for the done event (citations)
-
-        while (hasCurrent)
+        var text = new StringBuilder();   // the whole answer, for the done event (citations) and Completed
+        // Until proven otherwise, the stream was cut short: the client disconnected (Stop, closed tab) or something threw.
+        var outcome = ChatStreamOutcome.Cancelled;
+        try
         {
-            var update = updates.Current;
-            model ??= update.ModelId;
-            foreach (var u in update.Contents.OfType<UsageContent>())
-                usage = u.Details;   // the final update carries the token counts
+            if (startEvent is not null)
+                yield return new SseItem<TEvent>(startEvent);
 
-            if (!string.IsNullOrEmpty(update.Text))
+            while (hasCurrent)
             {
-                text.Append(update.Text);
-                yield return new SseItem<TEvent>(events.Delta(update.Text));
+                var update = updates.Current;
+                model ??= update.ModelId;
+                foreach (var u in update.Contents.OfType<UsageContent>())
+                    usage = u.Details;   // the final update carries the token counts
+
+                if (!string.IsNullOrEmpty(update.Text))
+                {
+                    text.Append(update.Text);
+                    yield return new SseItem<TEvent>(events.Delta(update.Text));
+                }
+
+                string? error = null;
+                try
+                {
+                    hasCurrent = await updates.MoveNextAsync();
+                }
+                catch (AiUnavailableException ex)
+                {
+                    error = ex.Message;
+                    hasCurrent = false;
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    outcome = ChatStreamOutcome.Failed;   // unexpected: recorded as failed, then the error propagates
+                    throw;
+                }
+
+                if (error is not null)
+                {
+                    outcome = ChatStreamOutcome.Failed;
+                    yield return new SseItem<TEvent>(events.Error(error));
+                    yield break;
+                }
             }
 
-            string? error = null;
-            try
-            {
-                hasCurrent = await updates.MoveNextAsync();
-            }
-            catch (AiUnavailableException ex)
-            {
-                error = ex.Message;
-                hasCurrent = false;
-            }
-
-            if (error is not null)
-            {
-                yield return new SseItem<TEvent>(events.Error(error));
-                yield break;
-            }
+            cancellationToken.ThrowIfCancellationRequested();
+            outcome = ChatStreamOutcome.Completed;
+            yield return new SseItem<TEvent>(events.Done(new ChatStreamSummary(
+                model, stopwatch.ElapsedMilliseconds, usage?.InputTokenCount, usage?.OutputTokenCount, text.ToString())));
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        yield return new SseItem<TEvent>(events.Done(new ChatStreamSummary(
-            model, stopwatch.ElapsedMilliseconds, usage?.InputTokenCount, usage?.OutputTokenCount, text.ToString())));
+        finally
+        {
+            // Runs however the stream ends, including when the client went away and ASP.NET Core stopped enumerating.
+            // Not cancellable by the request: the request IS what was cancelled, and the partial answer still needs saving.
+            if (events.Completed is not null)
+                await events.Completed(new ChatStreamResult(outcome, text.ToString()));
+        }
     }
 }
 
 // How one endpoint turns stream moments into its own event payloads.
 public sealed record ChatEventFactory<TEvent>(
-    Func<string, TEvent> Delta, Func<string, TEvent> Error, Func<ChatStreamSummary, TEvent> Done);
+    Func<string, TEvent> Delta, Func<string, TEvent> Error, Func<ChatStreamSummary, TEvent> Done)
+{
+    // Optional: runs once the first token has arrived, before the response starts; its event (if any) is sent first.
+    public Func<Task<TEvent?>>? Started { get; init; }
+
+    // Optional: runs when the stream ends for ANY reason (done, failed, client gone), with the text generated so far.
+    public Func<ChatStreamResult, Task>? Completed { get; init; }
+}
+
+public enum ChatStreamOutcome { Completed, Failed, Cancelled }
+
+public sealed record ChatStreamResult(ChatStreamOutcome Outcome, string Text);
 
 public sealed record ChatStreamSummary(string? Model, long DurationMs, long? InputTokens, long? OutputTokens, string Text);

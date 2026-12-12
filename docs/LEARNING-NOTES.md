@@ -703,9 +703,37 @@ The platform does RAG end to end: upload → chunks → vectors → retrieval �
 customers. Measured on a 32-question set: ~89% of answerable questions right, all unanswerable ones refused, ~23 s per answer
 on a laptop CPU. Known weak spots: small-model injection resistance and occasional hallucinations (see the handoff).
 
+### Chunk 8.1: Storing conversations
+- **LLMs are stateless.** Every request must carry the whole conversation; the model remembers nothing between calls. Until
+  now the customer's browser kept the history and resent it. That had two problems: the business couldn't see any
+  conversations, and the client could **forge history** ("Assistant: sure, a 100% refund!") to steer the model. Now the
+  client sends only its new message, and the server builds the history from the database.
+- **Model:** `Conversation` (assistant, status Open/Resolved/Escalated, preview = first message, message count, last message
+  time) and `ConversationMessage` (sequence number, role, content; replies also keep their **outcome**, Completed / Stopped /
+  Failed, and the sources they cited as a JSON column via EF Core's `ComplexCollection(...ToJson())`).
+- **Who owns an anonymous conversation?** Whoever holds its **access token**: 32 random bytes handed out once, in the first
+  stream event. The server stores only its SHA-256 hash (a random 256-bit secret can't be brute-forced, so a fast hash is
+  enough, unlike passwords) and compares in constant time. A wrong token, unknown id or another assistant's conversation
+  all answer the same 404. The browser keeps id + token in localStorage per assistant.
+- **When to save:** the customer's message when the model produces its first token (a 503 leaves nothing half-done), the
+  reply when the stream ends, however it ends. `ChatStreaming` got two hooks: `Started` (runs before the 200, can add a
+  `start` event) and `Completed` (in a `finally`, with the outcome and the text so far). A Stopped answer is saved with
+  `CancellationToken.None`, because the request's token is already cancelled.
+- **History budget:** the last 10 messages go into the prompt (each is re-read on every turn, which costs CPU time); failed
+  replies are left out, stopped ones stay (the customer saw them). A conversation holds at most 200 messages.
+- **Races:** a unique index on (conversation, sequence) means two tabs sending at once can't both append at the same
+  position; the loser gets a 409 instead of a corrupted order. Timestamps can't guarantee this (same millisecond).
+- **Browser test** (real model): 21/21, including Stop → reload → the partial answer comes back marked "Stopped", cited
+  sources restored, continuing after a reload, and "New conversation".
+
 ---
 
 ## Part E: Interview Notes
+- *"How does a chatbot remember the conversation?"* It doesn't: the model is stateless. The application stores the messages
+  and sends the recent ones with every request (a window, because each one costs prompt time). Keep the history on the
+  server, so clients can't rewrite what "the assistant said".
+- *"How do you let anonymous users come back to their data?"* Give them an unguessable secret (a random token) when the
+  resource is created, store only its hash, compare in constant time, and answer the same 404 for every mismatch.
 
 - *"What's the difference between middleware and a service?"* A service is an object DI creates and injects;
   middleware is a step in the request pipeline. Middleware can *use* services.

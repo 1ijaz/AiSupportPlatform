@@ -1,5 +1,6 @@
 using AiSupport.Api.AI;
 using AiSupport.Api.AI.Retrieval;
+using AiSupport.Api.Features.Conversations;
 using AiSupport.Api.Features.PublicChat;
 using AiSupport.Api.AI.VectorStore;
 using Qdrant.Client;
@@ -197,6 +198,7 @@ builder.Services.AddScoped<IAssistantService, AssistantService>();
 builder.Services.AddScoped<IAssistantChatService, AssistantChatService>();
 builder.Services.AddScoped<IDocumentService, DocumentService>();
 builder.Services.AddScoped<IKnowledgeSearchService, KnowledgeSearchService>();
+builder.Services.AddScoped<IConversationStore, ConversationStore>();
 
 // Retrieval (7.1): top-k + minimum score from "Ai:Retrieval"; scoped like the vector store it uses.
 builder.Services.AddOptions<RetrievalSettings>()

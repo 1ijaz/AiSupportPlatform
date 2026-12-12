@@ -190,3 +190,8 @@ document takes ~10 s on this CPU. Once a document is Ready, **Test search** find
 (`POST /api/assistants/{id}/knowledge/search`), with similarity scores. Deleting a document or assistant also deletes its vectors. Uploaded files are stored under `Storage:RootPath`
 (Development: `D:\Projects\AiSupportPlatform\.data\uploads`, git-ignored). Background jobs can be inspected at
 http://localhost:5080/hangfire (Development, local requests only). Scanned PDFs (images only) aren't supported (no OCR).
+
+**Customer chat:** an ACTIVE assistant's editor shows **Open customer chat**: the page `/chat/<publicKey>` that anyone can
+use without signing in (rate limited to 10 messages a minute per IP). Answers come from the knowledge base and show the files
+they cited. Conversations are **stored** on the server: the browser remembers its conversation (id + a secret token, in
+localStorage), so reloading the page shows it again and continues it; **New conversation** starts afresh.

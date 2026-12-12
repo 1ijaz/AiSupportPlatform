@@ -153,7 +153,8 @@ function camelCaseKeys(errors: Record<string, string[]>): Record<string, string[
 }
 
 export const httpClient = {
-  get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { method: 'GET', signal }),
+  get: <T>(path: string, signal?: AbortSignal, headers?: HeadersInit) =>
+    request<T>(path, { method: 'GET', signal, headers }),
   post: <T>(path: string, body: unknown, signal?: AbortSignal) =>
     request<T>(path, { method: 'POST', body: JSON.stringify(body), signal }),
   put: <T>(path: string, body: unknown, signal?: AbortSignal) =>

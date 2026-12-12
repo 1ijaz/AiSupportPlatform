@@ -281,7 +281,8 @@ button.danger { color: var(--error-text); border-color: var(--error-text); backg
   box-sizing: border-box;
 }
 .customer-chat-message { color: var(--muted); text-align: center; padding: 2rem 1rem; }
-.customer-chat-header { display: flex; flex-direction: column; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border); }
+.customer-chat-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border); }
+.customer-chat-header > div { display: flex; flex-direction: column; }
 .customer-chat-header span { color: var(--muted); font-size: 0.85rem; }
 .customer-chat-log {
   display: flex;

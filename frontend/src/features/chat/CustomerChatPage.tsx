@@ -2,14 +2,24 @@ import { useEffect, useRef, useState, type KeyboardEvent, type SubmitEvent } fro
 import { useParams } from 'react-router'
 import { ApiError } from '../../api/httpClient'
 import { chatLimits } from '../../api/playgroundApi'
-import { publicChatApi, type PublicAssistant, type PublicChatDone } from '../../api/publicChatApi'
+import {
+  publicChatApi,
+  type PublicAssistant,
+  type PublicChatDone,
+  type PublicMessage,
+  type PublicStreamEvent,
+} from '../../api/publicChatApi'
+import type { StreamEvent } from '../../api/playgroundApi'
 import { Spinner } from '../../components/StatusMessage'
 import { SourceList } from './SourceList'
-import { useStreamingChat } from './useStreamingChat'
+import { useStreamingChat, type ChatMessageView } from './useStreamingChat'
 
 // The page CUSTOMERS see: /chat/:publicKey. Standalone (no admin header or sign-in), so a business can share the link
 // or, later, embed it as a widget. It talks to the anonymous public chat API; nothing about the business's setup
 // (instructions, model, scores) reaches this page.
+//
+// Conversations are stored on the server (8.1). This browser remembers which one is its own (id + secret token, in
+// localStorage per assistant), so a reload or a later visit shows the conversation and continues it.
 export function CustomerChatPage() {
   const { publicKey } = useParams()
   return <CustomerChat key={publicKey} publicKey={publicKey!} />
@@ -21,10 +31,53 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
   const [input, setInput] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const [restoring, setRestoring] = useState(() => loadSaved(publicKey) !== null)
+  const conversationRef = useRef<SavedConversation | null>(loadSaved(publicKey))
   const chat = useStreamingChat<PublicChatDone>(
-    (history, signal) => publicChatApi.stream(publicKey, history, signal),
+    (history, signal) => streamAndRemember(history[history.length - 1].content, signal),
     describeError,
   )
+
+  // Sends only the new message; takes the conversation from the "start" event (the hook only knows delta/done/error).
+  async function* streamAndRemember(message: string, signal: AbortSignal): AsyncGenerator<StreamEvent<PublicChatDone>> {
+    const current = conversationRef.current
+    let events: AsyncIterable<PublicStreamEvent>
+    try {
+      events = publicChatApi.stream(
+        publicKey,
+        { message, conversationId: current?.id, conversationToken: current?.token },
+        signal,
+      )
+      for await (const event of events) {
+        if (event.type === 'start') {
+          if (event.conversationToken) remember(publicKey, { id: event.conversationId, token: event.conversationToken })
+        } else yield event
+      }
+    } catch (err) {
+      // Our conversation is gone (deleted by the business, or the link's assistant changed): start afresh next time.
+      if (current && err instanceof ApiError && err.status === 404) {
+        forget(publicKey)
+        throw new ApiError('This conversation is no longer available. Send your message again to start a new one.', 404)
+      }
+      throw err
+    }
+  }
+
+  function remember(key: string, saved: SavedConversation) {
+    conversationRef.current = saved
+    localStorage.setItem(storageKey(key), JSON.stringify(saved))
+  }
+
+  function forget(key: string) {
+    conversationRef.current = null
+    localStorage.removeItem(storageKey(key))
+  }
+
+  function startNewConversation() {
+    forget(publicKey)
+    chat.clear()
+    inputRef.current?.focus()
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -43,6 +96,27 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
         )
       })
     return () => controller.abort()
+  }, [publicKey])
+
+  // Coming back: show the stored conversation. If it's gone (404), forget it and start fresh.
+  useEffect(() => {
+    const saved = conversationRef.current
+    if (!saved) return
+    const controller = new AbortController()
+    publicChatApi
+      .conversation(publicKey, saved.id, saved.token, controller.signal)
+      .then((found) => chat.restore(found.messages.map(toView)))
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return
+        if (err instanceof ApiError && err.status === 404) forget(publicKey)
+        // Other errors (server down): keep the conversation; the next message will continue it.
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRestoring(false)
+      })
+    return () => controller.abort()
+    // Once per page: chat.restore and forget are stable in effect (they only set state / storage).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [publicKey])
 
   useEffect(() => {
@@ -78,7 +152,7 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
         </div>
       </main>
     )
-  if (!assistant)
+  if (!assistant || restoring)
     return (
       <main className="customer-chat">
         <Spinner label="Loading chat…" />
@@ -89,8 +163,15 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
     <main className="customer-chat">
       <div className="customer-chat-card">
         <header className="customer-chat-header">
-          <strong>{assistant.businessName}</strong>
-          <span>{assistant.name}</span>
+          <div>
+            <strong>{assistant.businessName}</strong>
+            <span>{assistant.name}</span>
+          </div>
+          {chat.messages.length > 0 && (
+            <button type="button" className="link-button" onClick={startNewConversation} disabled={chat.streaming}>
+              New conversation
+            </button>
+          )}
         </header>
 
         <div className="customer-chat-log" aria-live="polite">
@@ -140,6 +221,31 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
       </div>
     </main>
   )
+}
+
+interface SavedConversation {
+  id: string
+  token: string
+}
+
+const storageKey = (publicKey: string) => `aisupport.chat.${publicKey}`
+
+function loadSaved(publicKey: string): SavedConversation | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey(publicKey)) ?? 'null') as Partial<SavedConversation> | null
+    return saved?.id && saved.token ? { id: saved.id, token: saved.token } : null
+  } catch {
+    return null // unreadable (edited by hand, storage disabled): just start a new conversation
+  }
+}
+
+// A stored message as the chat shows it: replies keep how they ended.
+function toView(m: PublicMessage): Omit<ChatMessageView<PublicChatDone>, 'id'> {
+  if (m.role === 'user') return { role: 'user', content: m.content }
+  if (m.outcome === 'Stopped') return { role: 'assistant', content: m.content, status: 'stopped' }
+  if (m.outcome === 'Failed')
+    return { role: 'assistant', content: m.content, status: 'error', error: 'This answer could not be completed.' }
+  return { role: 'assistant', content: m.content, status: 'done', done: { sources: m.sources } }
 }
 
 function describeError(err: unknown): string {
