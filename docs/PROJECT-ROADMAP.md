@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 10 complete: 10.1 (chats run as a `ChatClientAgent`, Agent Framework 1.28), 10.2 (multi-step tools, conversation memory), 10.3 (refund approvals, human in the loop). Next: **Phase 11** Dashboard & Analytics (awaiting approval).
+**Current status:** Phase 11 in progress: 11.1 done (analytics API). Next: **11.2** dashboard UI.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -76,7 +76,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 - ✅ 10.3 Human-in-the-loop approval for a sensitive action (e.g. refund request) with admin approval UI
 
 ## Phase 11: Dashboard & Analytics
-- ⬜ 11.1 Analytics API (conversations, active, AI messages, documents, trends)
+- ✅ 11.1 Analytics API (conversations, active, AI messages, documents, trends)
 - ⬜ 11.2 Dashboard UI with simple charts
 
 ## Phase 12: Testing, Security & Documentation
@@ -130,4 +130,5 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 | 9.4 | 2026-12-13 | `tool` SSE events (label; name in the playground) → indicators; conversation activity (audit + ticket); Phase 9 browser E2E 14/14 (`6f19d17`) |
 | 10.1 | 2026-12-13 | Agent Framework 1.28.0 (last release on M.E.AI 10.x); `SupportAgentFactory` → `ChatClientAgent` around our function-invoking client; ASP.NET Core packages 10.0.16 + Bcl.Cryptography 10.0.16 (security advisories) (`83729e8`) |
 | 10.2 | 2026-12-13 | Up to 3 tool steps per turn (`MaxToolRounds` 4); `ConversationMemory` (`AIContextProvider`) from the audit log; `ToolCall.Reference`; verified orders re-checkable without email; paragraph break before tool calls (`861adc1`) |
-| 10.3 | 2026-12-13 | `request_refund` as `ApprovalRequiredAIFunction` (opt-in per assistant); policy pre-check; `RefundRequest` stores the paused `AgentSession`; Approvals page; Hangfire `RefundResumeJob` resumes the agent; customer chat polls for the decision; Phase 10 browser E2E 13/13 |
+| 10.3 | 2026-12-13 | `request_refund` as `ApprovalRequiredAIFunction` (opt-in per assistant); policy pre-check; `RefundRequest` stores the paused `AgentSession`; Approvals page; Hangfire `RefundResumeJob` resumes the agent; customer chat polls for the decision; Phase 10 browser E2E 13/13 (`807d29c`) |
+| 11.1 | 2026-12-13 | `GET /api/analytics/overview` (`AnalyticsService`): SQL aggregates per tenant; periods 7/30/90 local days via `utcOffsetMinutes`; previous-period comparison; zero-filled daily trend; per assistant, tools, knowledge, follow-ups |

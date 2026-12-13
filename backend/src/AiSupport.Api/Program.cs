@@ -12,6 +12,7 @@ using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
 using AiSupport.Api.Features.Agents;
+using AiSupport.Api.Features.Analytics;
 using AiSupport.Api.Features.Refunds;
 using AiSupport.Api.Features.Assistants;
 using AiSupport.Api.Features.Auth;
@@ -208,6 +209,7 @@ builder.Services.AddScoped<OrderTools>();
 builder.Services.AddScoped<TicketTools>();
 builder.Services.AddScoped<RefundTools>();
 builder.Services.AddScoped<RefundApprovalFlow>();   // 10.3: human-in-the-loop refunds
+builder.Services.AddScoped<AnalyticsService>();   // Phase 11: dashboard figures
 builder.Services.AddScoped<ToolInvoker>();
 builder.Services.AddScoped<SupportAgentFactory>();
 builder.Services.AddScoped<IAssistantToolbox, AssistantToolbox>();

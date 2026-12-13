@@ -900,6 +900,18 @@ data masked. Phase 10 builds agents on top of this tool layer.
 - **Measured (qwen3.5:2b):** the first tool description ("a person must approve every refund") made the model refuse to
   call it; describing the tool as THE way refunds work fixed it. Small models take caveats in descriptions literally.
 
+### Chunk 11.1: Analytics API
+- **Aggregate where the data is:** `COUNT`/`GROUP BY` in PostgreSQL, never "load rows and count in C#": the response size
+  and memory stay constant however much data there is. EF translates `GroupBy(...).Select(g => new { g.Key, Count = g.Count() })`
+  to one SQL statement; anything it can't translate (here: ORDER BY a property of a record constructed in the query) throws
+  at runtime, so every analytics query is covered by an integration test on a real PostgreSQL.
+- **Time zones matter for "per day":** a message at 01:00 in Karachi is 20:00 UTC the day before. The browser sends its UTC
+  offset; periods start at the caller's midnight and buckets use `CreatedAtUtc.AddMinutes(offset).Date` (SQL: `+ interval`,
+  `date_trunc`). Storage stays UTC. (A fixed offset ignores DST changes inside the period; an IANA zone would fix that.)
+- **Zero-fill in the API:** days without data are returned as zeros, so every client draws a continuous axis.
+- **Fixed choices (7/30/90):** the API validates them: arbitrary ranges are an easy way to make expensive queries.
+- **One request per screen:** the dashboard needs ~15 numbers; one endpoint returning a typed overview beats 15 calls.
+
 ---
 
 ## Part E: Interview Notes
@@ -928,6 +940,8 @@ data masked. Phase 10 builds agents on top of this tool layer.
   pauses instead of acting; validate the request against business rules first; persist the agent's serialized state with an
   approval record; let an authorized person decide (once, concurrency-safe, audited); resume the agent from the stored
   state in a background job with the decision, re-checking preconditions when the action finally runs.
+- *"How do you build per-day analytics for users in different time zones?"* Store UTC; take the user's zone/offset as input;
+  compute the period from their local midnight; group by the shifted timestamp's date in SQL; zero-fill missing days.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes
   views shareable and bookmarkable and gives Back/Forward for free; component state only for transient UI.
 - *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and

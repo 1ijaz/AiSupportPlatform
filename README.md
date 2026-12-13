@@ -223,3 +223,8 @@ delivered order. The agent then PAUSES: the request is checked against the rules
 days, one per order), saved with the agent's state, and shown on the **Approvals** page. When someone approves or rejects
 it, a background job resumes the agent: it carries the decision out (the order becomes Refunded) and answers the customer
 in their open chat, which updates by itself.
+
+**Analytics (Phase 11):** `GET /api/analytics/overview?days=7|30|90&utcOffsetMinutes=…` returns the dashboard figures in
+one request: conversations and AI replies (with the previous period for comparison), active conversations (last 24 h),
+answer outcomes, a day-by-day trend in the caller's local days, activity per assistant, tool usage, knowledge-base state
+and what needs a person (escalations, open tickets, pending refunds). All counted in SQL, per business.
