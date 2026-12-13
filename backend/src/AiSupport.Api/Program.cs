@@ -202,6 +202,8 @@ builder.Services.AddScoped<IKnowledgeSearchService, KnowledgeSearchService>();
 builder.Services.AddScoped<IConversationStore, ConversationStore>();
 builder.Services.AddScoped<IConversationService, ConversationService>();
 builder.Services.AddScoped<ProductTools>();
+builder.Services.AddScoped<OrderTools>();
+builder.Services.AddScoped<ToolInvoker>();
 builder.Services.AddScoped<IAssistantToolbox, AssistantToolbox>();
 
 // Retrieval (7.1): top-k + minimum score from "Ai:Retrieval"; scoped like the vector store it uses.

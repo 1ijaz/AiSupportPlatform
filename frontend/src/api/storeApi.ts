@@ -12,8 +12,33 @@ export interface Product {
   stockQuantity: number
 }
 
+export type OrderStatus = 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled'
+
+export interface OrderItem {
+  sku: string
+  name: string
+  quantity: number
+  unitPrice: number
+}
+
+export interface Order {
+  id: string
+  orderNumber: string
+  customerName: string
+  customerEmail: string
+  status: OrderStatus
+  items: OrderItem[]
+  total: number
+  currency: string
+  placedAtUtc: string
+  estimatedDelivery: string | null
+  carrier: string | null
+  trackingNumber: string | null
+}
+
 export const storeApi = {
   products: (signal?: AbortSignal) => httpClient.get<Product[]>('/api/store/products', signal),
+  orders: (signal?: AbortSignal) => httpClient.get<Order[]>('/api/store/orders', signal),
   loadSampleData: () => httpClient.post<void>('/api/store/sample-data', {}),
   deleteData: () => httpClient.delete('/api/store/data'),
 }

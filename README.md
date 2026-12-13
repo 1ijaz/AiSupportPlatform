@@ -200,6 +200,9 @@ each answer ended and the excerpts it used with scores; Mark resolved / Escalate
 transcript; `PUT /api/conversations/{id}/status` Open / Resolved / Escalated; `DELETE`).
 
 **Store data & tools (Phase 9):** **Store data** holds live data the assistant looks up with *tools* while it chats
-(function calling): products with prices and availability. **Load sample data** adds a small catalog matching the sample
-knowledge base. Then ask the playground or the customer chat "How much are the Trail Runner 2 shoes?". Customers see
-availability (in stock / low stock / out of stock), never the exact stock count.
+(function calling): products with prices and availability, and orders. **Load sample data** adds a small catalog matching
+the sample knowledge base plus six orders. Then ask the playground or the customer chat "How much are the Trail Runner 2
+shoes?" or "Where is my order SS-10421? My email is alex.morgan@example.com". Customers see availability (in stock / low
+stock / out of stock), never the exact stock count. An order is shown only when BOTH its number and email match (the same
+answer otherwise, so nobody learns which was wrong); after 3 failed attempts a conversation is locked out of order lookups.
+Every tool call is recorded in an audit table (`tool_calls`, emails masked).

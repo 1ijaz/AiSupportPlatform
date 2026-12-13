@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using AiSupport.Api.AI;
 using AiSupport.Api.AI.Prompts;
 using AiSupport.Api.AI.Retrieval;
@@ -39,18 +38,13 @@ public interface IAssistantChatService
 // TOOLS (Phase 9): the request also carries the functions the model may call (IAssistantToolbox). Then the client is
 // wrapped in a FunctionInvokingChatClient, which runs the "model asks → we execute → model answers" loop.
 public sealed class AssistantChatService(
-    AppDbContext db, IChatClient chatClient, IKnowledgeRetriever retriever, IAssistantToolbox toolbox,
+    AppDbContext db, IChatClient chatClient, IKnowledgeRetriever retriever, IAssistantToolbox toolbox, ToolInvoker toolInvoker,
     IOptions<AiSettings> aiOptions, ILoggerFactory loggerFactory, IServiceProvider services)
     : IAssistantChatService
 {
     // Each round = one more model call (seconds on a CPU). The count includes the final round, in which the tools are
     // withdrawn so the model must answer: 3 = at most two rounds of lookups. A model stuck calling tools is cut off.
     public const int MaxToolRounds = 3;
-
-    // What the model gets instead of running the same call twice in one request. Small models sometimes repeat a call
-    // they already have the result of (measured in 9.1: three identical searches, each followed by the same text).
-    public const string RepeatedCallResult =
-        "You already called this tool with these arguments; the result is above. Answer the customer now.";
 
     private readonly AiSettings _settings = aiOptions.Value;
 
@@ -132,21 +126,8 @@ public sealed class AssistantChatService(
             {
                 MaximumIterationsPerRequest = MaxToolRounds,
                 IncludeDetailedErrors = false,   // a failing tool's exception text never reaches the model (or the customer)
-                FunctionInvoker = InvokerFor(),
+                FunctionInvoker = toolInvoker.For(chat.ToolContext),   // audit log, repeat guard
             };
-
-    // Runs every tool call of one request. The hook where the platform, not the model, has the last word.
-    private static Func<FunctionInvocationContext, CancellationToken, ValueTask<object?>> InvokerFor()
-    {
-        var calls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return async (context, cancellationToken) =>
-        {
-            var key = context.Function.Name + JsonSerializer.Serialize(context.Arguments, AIJsonUtilities.DefaultOptions);
-            if (!calls.Add(key))
-                return RepeatedCallResult;
-            return await context.Function.InvokeAsync(context.Arguments, cancellationToken);
-        };
-    }
 
     private ChatOptions OptionsFor(PreparedChat chat)
     {

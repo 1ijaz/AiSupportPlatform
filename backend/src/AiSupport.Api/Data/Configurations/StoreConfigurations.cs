@@ -22,3 +22,49 @@ public sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.HasIndex(p => new { p.BusinessId, p.Sku }).IsUnique();
     }
 }
+
+public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
+{
+    public void Configure(EntityTypeBuilder<Order> builder)
+    {
+        builder.HasKey(o => o.Id);
+        builder.Property(o => o.Id).ValueGeneratedNever();
+        builder.HasOne<Business>().WithMany().HasForeignKey(o => o.BusinessId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.Property(o => o.OrderNumber).IsRequired().HasMaxLength(Order.OrderNumberMaxLength);
+        builder.Property(o => o.CustomerEmail).IsRequired().HasMaxLength(Order.EmailMaxLength);
+        builder.Property(o => o.CustomerName).IsRequired().HasMaxLength(Order.NameMaxLength);
+        builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(o => o.Total).HasPrecision(10, 2);
+        builder.Property(o => o.Currency).IsRequired().HasMaxLength(3).IsFixedLength();
+        builder.Property(o => o.Carrier).HasMaxLength(50);
+        builder.Property(o => o.TrackingNumber).HasMaxLength(50);
+        builder.ComplexCollection(o => o.Items, items => items.ToJson());
+
+        // The lookup is "this business's order with this number"; the email is then compared in code.
+        builder.HasIndex(o => new { o.BusinessId, o.OrderNumber }).IsUnique();
+    }
+}
+
+public sealed class ToolCallConfiguration : IEntityTypeConfiguration<ToolCall>
+{
+    public void Configure(EntityTypeBuilder<ToolCall> builder)
+    {
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).ValueGeneratedNever();
+        builder.HasOne<Business>().WithMany().HasForeignKey(t => t.BusinessId).OnDelete(DeleteBehavior.Restrict);
+        // The log belongs to what it describes: deleting an assistant or a conversation (the customer's data) deletes
+        // its tool calls too, including the masked arguments.
+        builder.HasOne<Assistant>().WithMany().HasForeignKey(t => t.AssistantId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Conversation>().WithMany().HasForeignKey(t => t.ConversationId).OnDelete(DeleteBehavior.Cascade);
+
+        builder.Property(t => t.Channel).IsRequired().HasMaxLength(20);
+        builder.Property(t => t.ToolName).IsRequired().HasMaxLength(ToolCall.NameMaxLength);
+        builder.Property(t => t.Arguments).IsRequired().HasMaxLength(ToolCall.ArgumentsMaxLength);
+        builder.Property(t => t.Outcome).HasConversion<string>().HasMaxLength(20);
+        builder.Property(t => t.Summary).HasMaxLength(ToolCall.SummaryMaxLength);
+
+        builder.HasIndex(t => new { t.ConversationId, t.ToolName, t.Outcome });
+        builder.HasIndex(t => new { t.BusinessId, t.CreatedAtUtc });
+    }
+}

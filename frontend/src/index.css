@@ -316,3 +316,8 @@ button.danger { color: var(--error-text); border-color: var(--error-text); backg
 }
 .filters input:focus, .filters select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bubble-user .bubble-meta { color: rgba(255, 255, 255, 0.8); }
+
+/* Order status badges (Store data page) */
+.badge-order-delivered { background: var(--success-bg); color: var(--success-text); }
+.badge-order-cancelled { background: var(--error-bg); color: var(--error-text); }
+.badge-order-processing, .badge-order-shipped { background: var(--border); color: var(--muted); }

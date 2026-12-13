@@ -112,7 +112,12 @@ public sealed partial class FakeChatClient : IChatClient
         var lastUser = messages.FindLastIndex(m => m.Role == ChatRole.User);
         return messages.Skip(lastUser + 1)
             .SelectMany(m => m.Contents.OfType<FunctionResultContent>())
-            .Select(r => r.Result is string text ? text : JsonSerializer.Serialize(r.Result, AIJsonUtilities.DefaultOptions))
+            .Select(r => r.Result switch
+            {
+                string text => text,
+                JsonElement json => json.GetRawText(),
+                var other => JsonSerializer.Serialize(other, AIJsonUtilities.DefaultOptions),
+            })
             .ToList();
     }
 

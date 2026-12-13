@@ -34,6 +34,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationMessage> ConversationMessages => Set<ConversationMessage>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<ToolCall> ToolCalls => Set<ToolCall>();
 
     // Query filters protect READS. These overrides protect WRITES: every SaveChanges (sync and async;
     // the other overloads call these) first checks tenant-owned entries.

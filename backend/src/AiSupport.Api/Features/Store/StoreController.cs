@@ -20,6 +20,15 @@ public sealed class StoreController(AppDbContext db) : ControllerBase
             .Select(p => new ProductResponse(p.Id, p.Sku, p.Name, p.Description, p.Price, p.Currency, p.StockQuantity))
             .ToListAsync(cancellationToken);
 
+    // GET /api/store/orders (newest first). The business's own data, so all fields.
+    [HttpGet("orders")]
+    public async Task<IReadOnlyList<OrderResponse>> Orders(CancellationToken cancellationToken) =>
+        await db.Orders
+            .OrderByDescending(o => o.PlacedAtUtc)
+            .Select(o => new OrderResponse(o.Id, o.OrderNumber, o.CustomerName, o.CustomerEmail, o.Status, o.Items,
+                o.Total, o.Currency, o.PlacedAtUtc, o.EstimatedDelivery, o.Carrier, o.TrackingNumber))
+            .ToListAsync(cancellationToken);
+
     // POST /api/store/sample-data → 204. Refused (409) when the business already has store data, so it never mixes with
     // or duplicates real data.
     [HttpPost("sample-data")]
@@ -27,24 +36,31 @@ public sealed class StoreController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> LoadSampleData(CancellationToken cancellationToken)
     {
-        if (await db.Products.AnyAsync(cancellationToken))
+        if (await db.Products.AnyAsync(cancellationToken) || await db.Orders.AnyAsync(cancellationToken))
             return Problem(statusCode: StatusCodes.Status409Conflict, title: "Store data exists",
                 detail: "This business already has store data. Remove it first to load the sample data.");
 
         db.Products.AddRange(SampleStoreData.Products());
+        db.Orders.AddRange(SampleStoreData.Orders(DateTimeOffset.UtcNow));
         await db.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 
-    // DELETE /api/store/data → 204: removes all products.
+    // DELETE /api/store/data → 204: removes all products and orders.
     [HttpDelete("data")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DeleteData(CancellationToken cancellationToken)
     {
         await db.Products.ExecuteDeleteAsync(cancellationToken);
+        await db.Orders.ExecuteDeleteAsync(cancellationToken);
         return NoContent();
     }
 }
+
+public sealed record OrderResponse(
+    Guid Id, string OrderNumber, string CustomerName, string CustomerEmail, OrderStatus Status, IReadOnlyList<OrderItem> Items,
+    decimal Total, string Currency, DateTimeOffset PlacedAtUtc, DateOnly? EstimatedDelivery, string? Carrier,
+    string? TrackingNumber);
 
 public sealed record ProductResponse(
     Guid Id, string Sku, string Name, string? Description, decimal Price, string Currency, int StockQuantity);

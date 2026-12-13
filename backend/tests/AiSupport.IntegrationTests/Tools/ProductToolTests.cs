@@ -85,7 +85,7 @@ public sealed class ProductToolTests(ApiFactory api)
 
         var reply = await AskPlaygroundAsync(owner, assistantId, question);
 
-        Assert.Equal([ToolNames.SearchProducts], api.FakeChat.OfferedTools[question]);
+        Assert.Contains(ToolNames.SearchProducts, api.FakeChat.OfferedTools[question]);
         Assert.Contains("Tools:", api.FakeChat.Requests[question][0].Text);   // the prompt explains how to use them
         var result = Assert.Single(api.FakeChat.ToolResults[question]);
         Assert.Contains("Trail Runner 2", result);
@@ -108,7 +108,7 @@ public sealed class ProductToolTests(ApiFactory api)
         var results = api.FakeChat.ToolResults[question];
         Assert.Equal(2, results.Count);
         Assert.Contains("Performance Running Socks", results[0]);
-        Assert.Equal(AssistantChatService.RepeatedCallResult, results[1]);
+        Assert.Equal(ToolInvoker.RepeatedCallResult, results[1]);
     }
 
     [Fact]

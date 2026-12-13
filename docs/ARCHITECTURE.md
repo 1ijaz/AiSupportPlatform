@@ -101,6 +101,9 @@ frontend/src/
 - Every admin endpoint requires JWT; tenant is taken from the **token**, never from request bodies.
 - Vector search is always filtered by `business_id`, so the AI can never "see" another tenant's documents.
 - AI tools (Phase 9) are typed C# methods with validated arguments. The AI *requests* an action; the backend decides whether to do it.
+  Business/assistant/conversation come from the server (`ToolContext`), never from the model. Order lookups need the order
+  number AND the email (one identical answer for any mismatch; 3 failures lock the conversation out). Every call is audited
+  in `tool_calls` with emails masked.
 - System prompts / internal instructions are never returned to the public chat endpoint.
 - Uploads: size limits (413), extension allow-list + magic-byte checks (client Content-Type ignored), stored outside the web root under generated per-business names with a path-traversal guard; extraction limits (pages, characters, zip-bomb guard).
 - Retrieved document text is treated as **untrusted data** in prompts (prompt-injection awareness).

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using AiSupport.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
@@ -18,15 +19,32 @@ public interface IAssistantToolbox
     Task<IReadOnlyList<AITool>> CreateToolsAsync(ToolContext context, CancellationToken cancellationToken);
 }
 
-public sealed class AssistantToolbox(AppDbContext db, ProductTools products) : IAssistantToolbox
+public sealed class AssistantToolbox(AppDbContext db, ProductTools products, OrderTools orders) : IAssistantToolbox
 {
     public async Task<IReadOnlyList<AITool>> CreateToolsAsync(ToolContext context, CancellationToken cancellationToken)
     {
         var tools = new List<AITool>();
 
         if (await db.Products.AnyAsync(cancellationToken))
-            tools.Add(AIFunctionFactory.Create(products.SearchAsync, ToolNames.SearchProducts, ProductTools.Description));
+            tools.Add(AIFunctionFactory.Create(products.SearchAsync, Options(ToolNames.SearchProducts, ProductTools.Description)));
+
+        // A lambda, so the ToolContext is captured by the server and is NOT a parameter the model could fill in.
+        if (await db.Orders.AnyAsync(cancellationToken))
+            tools.Add(AIFunctionFactory.Create(
+                ([Description(OrderTools.OrderNumberDescription)] string orderNumber,
+                 [Description(OrderTools.EmailDescription)] string email,
+                 CancellationToken ct) => orders.CheckStatusAsync(context, orderNumber, email, ct),
+                Options(ToolNames.CheckOrderStatus, OrderTools.Description)));
 
         return tools;
     }
+
+    // MarshalResult: hand back the tool's own result object (by default it's serialized to JSON right away), so the
+    // ToolInvoker can read its audit-only fields before serializing it for the model.
+    private static AIFunctionFactoryOptions Options(string name, string description) => new()
+    {
+        Name = name,
+        Description = description,
+        MarshalResult = (result, _, _) => ValueTask.FromResult(result),
+    };
 }

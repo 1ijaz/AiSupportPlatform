@@ -20,4 +20,5 @@ public enum ToolChannel { Playground, CustomerChat }
 public static class ToolNames
 {
     public const string SearchProducts = "search_products";
+    public const string CheckOrderStatus = "check_order_status";
 }

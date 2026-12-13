@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json.Serialization;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +26,11 @@ public sealed class ProductTools(AppDbContext db)
     {
         var words = Words(query);
         if (words.Count == 0)
-            return new ProductSearchResult([], "Ask the customer which product they mean.");
+            return new ProductSearchResult([], "Ask the customer which product they mean.")
+            {
+                Outcome = ToolCallOutcome.InvalidArguments,
+                Summary = "No search words",
+            };
 
         // Candidates: any word in the name, SKU or description (ILIKE ANY: one SQL condition for the whole word list).
         var patterns = words.Select(w => $"%{EscapeLike(w)}%").ToArray();
@@ -47,9 +52,10 @@ public sealed class ProductTools(AppDbContext db)
             .Select(x => ToInfo(x.Product))
             .ToList();
 
+        var summary = $"{ranked.Count} product(s) for \"{string.Join(' ', words)}\"";
         return ranked.Count == 0
-            ? new ProductSearchResult([], "No product matches. Tell the customer you couldn't find it; don't guess.")
-            : new ProductSearchResult(ranked, "Answer the customer from these results.");
+            ? new ProductSearchResult([], "No product matches. Tell the customer you couldn't find it; don't guess.") { Summary = summary }
+            : new ProductSearchResult(ranked, "Answer the customer from these results.") { Summary = summary };
     }
 
     private static ProductInfo ToInfo(Product p) => new(
@@ -81,6 +87,10 @@ public sealed class ProductTools(AppDbContext db)
 }
 
 // What the model gets back (serialized to JSON). Note = a hint for the model when there's nothing to show.
-public sealed record ProductSearchResult(IReadOnlyList<ProductInfo> Products, string? Note);
+public sealed record ProductSearchResult(IReadOnlyList<ProductInfo> Products, string? Note) : IToolOutcome
+{
+    [JsonIgnore] public ToolCallOutcome Outcome { get; init; } = ToolCallOutcome.Succeeded;
+    [JsonIgnore] public string Summary { get; init; } = "";
+}
 
 public sealed record ProductInfo(string Name, string Sku, string Price, string Availability, string? Description);

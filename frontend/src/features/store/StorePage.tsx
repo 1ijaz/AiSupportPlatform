@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../../api/httpClient'
-import { formatMoney, storeApi, type Product } from '../../api/storeApi'
+import { formatMoney, storeApi, type Order, type Product } from '../../api/storeApi'
 import { ErrorMessage, Spinner } from '../../components/StatusMessage'
 
 type LoadState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'success'; products: Product[] }
+  | { status: 'success'; products: Product[]; orders: Order[] }
 
 // /store: the LIVE data your assistants can look up with tools (Phase 9), as opposed to the documents in a knowledge base.
 // Read-only: in a real shop it would be synced from the e-commerce system. Sample data lets you try the tools.
@@ -18,9 +18,8 @@ export function StorePage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    storeApi
-      .products(controller.signal)
-      .then((products) => setState({ status: 'success', products }))
+    Promise.all([storeApi.products(controller.signal), storeApi.orders(controller.signal)])
+      .then(([products, orders]) => setState({ status: 'success', products, orders }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         setState({ status: 'error', message: error instanceof ApiError ? error.message : 'Unexpected error.' })
@@ -46,7 +45,7 @@ export function StorePage() {
     void run(storeApi.deleteData)
   }
 
-  const hasData = state.status === 'success' && state.products.length > 0
+  const hasData = state.status === 'success' && (state.products.length > 0 || state.orders.length > 0)
 
   return (
     <section>
@@ -64,8 +63,9 @@ export function StorePage() {
           ))}
       </div>
       <p className="muted">
-        Live data your assistants look up with tools while chatting: product prices and availability. Customers see
-        availability (in stock, low stock, out of stock), never the exact stock count.
+        Live data your assistants look up with tools while chatting: product prices and availability, and order status.
+        Customers see availability (in stock, low stock, out of stock), never the exact stock count. To check an order
+        they must give both its number and the email it was placed with.
       </p>
       {actionError && <ErrorMessage message={actionError} />}
 
@@ -99,6 +99,50 @@ export function StorePage() {
                   <td className="muted">{p.sku}</td>
                   <td>{formatMoney(p.price, p.currency)}</td>
                   <td>{p.stockQuantity}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <h2>Orders</h2>
+          <p className="muted small">
+            Try it in the playground or the customer chat: “Where is my order SS-10421? My email is alex.morgan@example.com”.
+          </p>
+          <table className="card table">
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Customer</th>
+                <th>Status</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Delivery</th>
+              </tr>
+            </thead>
+            <tbody>
+              {state.orders.map((o) => (
+                <tr key={o.id}>
+                  <td>
+                    {o.orderNumber}
+                    <div className="muted small">{new Date(o.placedAtUtc).toLocaleDateString()}</div>
+                  </td>
+                  <td>
+                    {o.customerName}
+                    <div className="muted small">{o.customerEmail}</div>
+                  </td>
+                  <td>
+                    <span className={`badge badge-order-${o.status.toLowerCase()}`}>{o.status}</span>
+                  </td>
+                  <td>{o.items.map((i) => `${i.name} × ${i.quantity}`).join(', ')}</td>
+                  <td>{formatMoney(o.total, o.currency)}</td>
+                  <td className="muted small">
+                    {o.estimatedDelivery && <div>ETA {o.estimatedDelivery}</div>}
+                    {o.carrier && (
+                      <div>
+                        {o.carrier} {o.trackingNumber}
+                      </div>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

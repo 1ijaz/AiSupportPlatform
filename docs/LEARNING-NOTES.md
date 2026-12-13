@@ -794,6 +794,28 @@ tools (Phase 9) will act within a conversation, and escalation will be set by th
   offered, so the REAL `FunctionInvokingChatClient` loop runs in integration tests (offered tools, results the model saw,
   the repeat guard, the public chat).
 
+### Chunk 9.2: A tool that needs verification, and an audit trail
+- **Verify before revealing:** order status is personal data, so the tool needs the order number AND the email used for the
+  order. Any mismatch (unknown number, wrong email) gets the SAME answer, so the tool can't be used to discover which order
+  numbers exist or whose they are (an enumeration oracle). The tool tells the model not to say which detail was wrong.
+- **Rate-limiting guesses:** 3 failed verifications in one conversation → the tool refuses ("contact the store"). The count
+  comes from the audit table, so it survives restarts and needs no extra state. The playground (the business itself) is never
+  blocked; a customer call without a known conversation fails closed.
+- **Audit in one place:** `FunctionInvokingChatClient.FunctionInvoker` is a hook around EVERY tool call, so `ToolInvoker`
+  records tool, masked arguments, outcome, summary and duration for all tools without each tool writing logs. Tools report
+  their outcome through `IToolOutcome` (`[JsonIgnore]` so the model never sees it). Gotcha: `AIFunctionFactory` serializes
+  results to `JsonElement` by default, so the hook couldn't read the typed result; `MarshalResult` returns it unchanged and
+  the invoker serializes it after recording. Audit writes never break the chat (errors logged).
+- **Masking:** emails become "a***@example.com" before storage. Audit logs live long and are read by many people, so they
+  shouldn't become a second copy of customer data.
+- **Measured with qwen3.5:2b** (one customer conversation, 4 order questions): the first answer was right (shipped, UPS,
+  ETA, tracking) but included an invented tracking URL. Questions 2–3 ("and order SS-10422, email …?", "what about
+  SS-10425?") were answered WITHOUT calling the tool ("couldn't find", plausible but unchecked). Fixes: the tool description
+  says "call it again for EVERY order the customer asks about", and the prompt says "an earlier tool result only covers what
+  it looked up" + "never make up links". After: all 4 questions called the tool, the right outcomes were audited (1
+  Succeeded, 3 NotVerified), with no hint about which detail was wrong. The model still built a ups.com link from the
+  tracking number: small models follow "never" rules unreliably, which is why the security lives in the tool, not the prompt.
+
 ---
 
 ## Part E: Interview Notes
@@ -802,6 +824,11 @@ tools (Phase 9) will act within a conversation, and escalation will be set by th
   back; the model then writes the answer. The model never executes anything, so authorization lives in the tool code.
 - *"How do you keep tools safe in a multi-tenant app?"* Bind tenant/user/conversation server-side (never as model arguments),
   validate arguments like user input, return only what the end user may see, cap result sizes and rounds, and log calls.
+- *"How would you let a chatbot reveal order details safely?"* Require a second factor the customer knows (email/postcode)
+  besides the order number, answer every mismatch identically (no enumeration), limit failed attempts per conversation and per
+  IP, return only customer-safe fields, and audit each lookup with personal data masked.
+- *"Where do you put cross-cutting logic for tool calls?"* In one invocation hook (here `FunctionInvoker`) rather than in each
+  tool: auditing, timing, repeat guards and error handling then apply to every tool, including future ones.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes
   views shareable and bookmarkable and gives Back/Forward for free; component state only for transient UI.
 - *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and
