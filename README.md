@@ -228,3 +228,7 @@ in their open chat, which updates by itself.
 one request: conversations and AI replies (with the previous period for comparison), active conversations (last 24 h),
 answer outcomes, a day-by-day trend in the caller's local days, activity per assistant, tool usage, knowledge-base state
 and what needs a person (escalations, open tickets, pending refunds). All counted in SQL, per business.
+The **dashboard** on the home page shows them: a period filter (last 7/30/90 days, in the URL), key-figure tiles with
+the change against the previous period, a "needs attention" row linking to the work, a day-by-day activity chart
+(hover or arrow keys for each day, or a table view), how replies ended, conversations per assistant, tool usage and the
+knowledge base. Charts are hand-made SVG/CSS (no chart library), in light and dark mode.

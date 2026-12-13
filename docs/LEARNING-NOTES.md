@@ -912,6 +912,18 @@ data masked. Phase 10 builds agents on top of this tool layer.
 - **Fixed choices (7/30/90):** the API validates them: arbitrary ranges are an easy way to make expensive queries.
 - **One request per screen:** the dashboard needs ~15 numbers; one endpoint returning a typed overview beats 15 calls.
 
+### Chunk 11.2: Dashboard UI
+- **Pick the form before the color:** single numbers are stat tiles (not one-bar charts); a trend is a line; comparing
+  assistants is ranked bars in one hue; "how did replies end" is a meter per outcome with an icon and a word, because a
+  status color must never carry meaning alone.
+- **No chart library:** two lines, some ticks and a tooltip are ~200 lines of SVG. Drawing at the measured pixel width
+  (ResizeObserver) keeps text and 2px lines crisp, which a stretched `viewBox` doesn't.
+- **Accessible charts:** the hover readout also works with arrow keys on the focused chart, and a table view has every
+  number, so nothing is hover-only. Colors were checked with a validator (contrast, color-blind separation) against the
+  app's real light and dark surfaces, not eyeballed.
+- **Loading without flicker:** while another period loads, the previous figures stay on screen, dimmed.
+- **One request, one filter:** the period scopes everything on the page, so all numbers agree.
+
 ---
 
 ## Part E: Interview Notes
@@ -942,6 +954,8 @@ data masked. Phase 10 builds agents on top of this tool layer.
   state in a background job with the decision, re-checking preconditions when the action finally runs.
 - *"How do you build per-day analytics for users in different time zones?"* Store UTC; take the user's zone/offset as input;
   compute the period from their local midnight; group by the shifted timestamp's date in SQL; zero-fill missing days.
+- *"How do you make a chart accessible?"* Don't rely on color alone (labels, legend, icons), meet contrast against the real
+  background, make hover details reachable by keyboard, and offer the same data as a table.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes
   views shareable and bookmarkable and gives Back/Forward for free; component state only for transient UI.
 - *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and

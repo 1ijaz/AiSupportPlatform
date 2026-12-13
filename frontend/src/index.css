@@ -343,3 +343,109 @@ button.danger { color: var(--error-text); border-color: var(--error-text); backg
 .badge-refund-rejected, .badge-refund-failed { background: var(--error-bg); color: var(--error-text); }
 .badge-refund-approved, .badge-refund-pending { background: #fff4e5; color: #8a5300; }
 .awaiting-team { font-size: 0.85rem; color: var(--muted); text-align: center; margin: 0.5rem 0; }
+
+/* ── Dashboard (Phase 11) ──────────────────────────────────────────────────
+   Chart colors by ROLE, validated with the dataviz palette checks against this app's surfaces (#ffffff / #1b2129):
+   series 1 blue + series 2 orange pass every gate in both modes (light orange is 2.9:1, so values are printed and a
+   table view exists). Status colors only ever appear with an icon and a word. Text never wears a series color. */
+.viz, .dashboard {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --status-good: #0aac23;
+  --status-warning: #fbb315;
+  --status-critical: #dc3c3d;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+  --chart-ink-2: #666666;
+  --meter-track: #eef0f3;
+}
+@media (prefers-color-scheme: dark) {
+  .viz, .dashboard {
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --chart-grid: #2c3440;
+    --chart-axis: #475263;
+    --chart-ink-2: #9ca8b8;
+    --meter-track: #262e39;
+  }
+}
+
+.dashboard { margin-top: 1rem; }
+.dashboard-filters { align-items: center; }
+.dashboard-filters label { flex-direction: row; align-items: center; gap: 0.5rem; }
+.dashboard-body { display: flex; flex-direction: column; gap: 1rem; transition: opacity 0.15s; }
+.dashboard-body.stale { opacity: 0.55; }
+.system-line { margin-top: 2rem; }
+
+.kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; }
+.stat-tile { display: flex; flex-direction: column; gap: 0.15rem; padding: 1rem 1.1rem; }
+.stat-label { color: var(--muted); font-size: 0.9rem; }
+.stat-value { font-size: 2rem; font-weight: 600; line-height: 1.2; }
+
+.attention { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; padding: 0.9rem 1.25rem; }
+.attention ul { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+
+.dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1rem; }
+.card-title { font-size: 1rem; margin: 0 0 0.75rem; }
+
+.chart-card { margin: 0; }
+.chart-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.25rem; margin-bottom: 0.5rem; }
+.chart-head figcaption { display: flex; flex-direction: column; }
+.chart-head .link-button { margin-left: auto; }
+.legend { display: flex; gap: 1rem; margin: 0; padding: 0; list-style: none; font-size: 0.85rem; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 0.4rem; }
+.legend-line { display: inline-block; width: 14px; height: 2px; border-radius: 1px; background: var(--chart-axis); }
+.legend-line.series-1 { background: var(--series-1); }
+.legend-line.series-2 { background: var(--series-2); }
+.chart-plot { position: relative; outline-offset: 4px; }
+.chart-plot svg { display: block; overflow: visible; }
+.chart-plot .grid { stroke: var(--chart-grid); stroke-width: 1; }
+.chart-plot .axis { stroke: var(--chart-axis); stroke-width: 1; }
+.chart-plot .tick { fill: var(--chart-ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart-plot .end-label { fill: var(--text); font-size: 12px; font-weight: 600; }
+.chart-plot .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-plot .line.series-1 { stroke: var(--series-1); }
+.chart-plot .line.series-2 { stroke: var(--series-2); }
+.chart-plot .dot { stroke: var(--surface); stroke-width: 2; }
+.chart-plot .dot.series-1 { fill: var(--series-1); }
+.chart-plot .dot.series-2 { fill: var(--series-2); }
+.chart-plot .crosshair { stroke: var(--chart-axis); stroke-width: 1; }
+.chart-plot .hit { fill: transparent; cursor: crosshair; }
+.chart-tooltip {
+  position: absolute; top: 0; width: 220px; padding: 0.5rem 0.65rem; pointer-events: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+}
+.tooltip-row { display: flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
+.chart-table-wrap { max-height: 320px; overflow: auto; }
+.chart-table { width: 100%; font-variant-numeric: tabular-nums; }
+
+.meter-list, .bar-list { display: flex; flex-direction: column; gap: 0.7rem; margin: 0; padding: 0; list-style: none; }
+.meter-row { display: grid; grid-template-columns: 13.5rem 1fr 5.5rem; align-items: center; gap: 0.75rem; }
+.meter-name { display: flex; align-items: center; gap: 0.45rem; }
+.meter-track { height: 8px; border-radius: 4px; background: var(--meter-track); overflow: hidden; }
+.meter-fill { display: block; height: 100%; border-radius: 4px; }
+.meter-fill.status-good, .status-icon.status-good { background: var(--status-good); }
+.meter-fill.status-warning, .status-icon.status-warning { background: var(--status-warning); }
+.meter-fill.status-critical, .status-icon.status-critical { background: var(--status-critical); }
+.status-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 1.1rem; height: 1.1rem; border-radius: 50%;
+  color: #fff; font-size: 0.65rem; font-weight: 700;
+}
+.status-icon.status-warning { color: #0b0b0b; }
+.meter-figure { text-align: right; font-variant-numeric: tabular-nums; }
+
+.bar-row { display: flex; flex-direction: column; gap: 0.25rem; }
+.bar-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.bar-name .muted { margin-left: auto; }
+.bar-track { display: flex; align-items: center; gap: 0.4rem; height: 14px; }
+.bar-fill { display: block; height: 12px; border-radius: 0 4px 4px 0; min-width: 2px; }
+.series-1-bg { background: var(--series-1); }
+.bar-value { font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bar-row:hover .bar-fill { filter: brightness(1.1); }
+
+.compact-table { width: 100%; }
+.compact-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 520px) {
+  .meter-row { grid-template-columns: 1fr 4.5rem; }
+  .meter-track { grid-column: 1 / -1; grid-row: 2; }
+}

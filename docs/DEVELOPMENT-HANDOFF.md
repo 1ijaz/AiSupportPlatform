@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-13 · **Last completed chunk:** 11.1 · **Next chunk:** 11.2 (Phase 11 approved as a whole: do all chunks, commit each)
+**Last updated:** 2026-12-13 · **Last completed chunk:** 11.2 (Phase 11 complete) · **Next:** Phase 12, awaiting the user's approval
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -41,12 +41,13 @@ Chunk 10.1: every chat runs as a Microsoft Agent Framework `ChatClientAgent` (`F
 Chunk 10.2: multi-step tool use (up to 3 steps per answer) and conversation memory (`ConversationMemory`).
 Chunk 10.3: human-in-the-loop refunds (`request_refund` pauses the agent; Approvals page; `RefundResumeJob` resumes it).
 Chunk 11.1: analytics API (`GET /api/analytics/overview`).
+Chunk 11.2: dashboard UI on the home page (`features/dashboard/`).
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 `83729e8`, 10.2 `861adc1`, 10.3 `807d29c`. Phase 11: 11.1 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 `83729e8`, 10.2 `861adc1`, 10.3 `807d29c`. Phase 11: 11.1 `ca5cb7b`, 11.2 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -88,6 +89,7 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.
 | `Features/Refunds/RefundApprovalFlow.cs` (10.3) | Called by `AssistantChatService.StreamAsync` (session-based run when the refund tool is offered) with the run's approval requests: other tools in the same step → approved; extra refund requests → rejected; failing policy → `CreateResponse(false, message)` + audit, the run continues so the model explains (`MaxApprovalRounds` 2, then a fixed message). Passing → `RefundRequest` (session JSON + `PendingApproval` list, refund first) saved, audit `AwaitingApproval` (Reference = R-…), `ToolContext.AwaitingApproval`, fixed `PausedMessage` streamed. `ChatStreaming` emits the tool event for approval requests too |
 | `Features/Refunds/RefundsController.cs`, `RefundResumeJob.cs` (10.3) | `GET /api/refunds?status`, `POST /api/refunds/{id}/approve {note?}`, `POST …/reject {note}` (note required → 400; already decided or concurrent → 409 via `RefundAlreadyDecidedException` / xmin row version; other tenant → 404), records `DecidedBy` (JWT email), enqueues `RefundResumeJob` (Hangfire, `AutomaticRetry(0)`, `RunAs`). The job rebuilds the tools (with `ApprovedRefundId`), deserializes the session, runs with the approval responses (rejection reason includes the note), executes directly if the agent failed, audits, posts the reply (`WithOutcome` appends a fixed sentence when the model leaves out the reference) and `MarkResumed` clears the session in the same save; retries on `ConversationBusyException` |
 | `Domain/RefundRequest.cs` (10.3) | `refund_requests` (migration `AddRefundRequests`): Reference R-XXXXXX, AssistantId/ConversationId SetNull, OrderNumber, Amount, Currency, Reason, Status Pending/Approved/Rejected/Refunded/Failed, DecidedBy, DecisionNote, ResultNote, AgentSession + PendingApprovals as TEXT (jsonb reorders keys and breaks `$type`), timestamps; unique (business, order) filtered to Pending/Approved/Refunded. Also `Order.Refund`/`RefundedAtUtc`/`OrderStatus.Refunded`, `Assistant.CanRequestRefunds`, `ToolCallOutcome.AwaitingApproval`. `ConversationMemory` lists the conversation's refunds; `PublicConversationResponse.AwaitingApproval` + done event `awaitingApproval` |
+| `frontend/src/features/dashboard/` (11.2) | `Dashboard.tsx` (rendered by `pages/HomePage.tsx` under the welcome heading; the Phase 1 connectivity card became one muted line at the bottom): `?days=7\|30\|90` in the URL, one `analyticsApi.overview` call (browser offset = `-getTimezoneOffset()`), previous figures stay visible dimmed (`.stale`) while a new period loads; KPI tiles (`describeChange` vs previous period), needs-attention links (`/conversations?status=Escalated`, `/tickets?status=Open`, `/approvals`), reply-outcome meters (icon + word + status color), per-assistant ranked bars (value at the tip), tools table, knowledge list. `ActivityChart.tsx`: SVG at measured pixel width (`ResizeObserver`), 2 series on one axis (`niceScale` ticks), end values unless they collide, crosshair snapping to the nearest day on pointer move, arrow keys when focused, tooltip with all series, "Show table" view. Colors are CSS custom properties in `index.css` (`.viz, .dashboard`): series blue/orange and status colors from the dataviz reference palette, validated against `#ffffff` and `#1b2129` |
 | `Features/Analytics/` (11.1) | `AnalyticsController` `GET /api/analytics/overview?days=7\|30\|90&utcOffsetMinutes=-840..840` (other values → 400 ValidationProblem). `AnalyticsService.OverviewAsync`: every figure a COUNT/GROUP BY in PostgreSQL (tenant-filtered): totals for the period + previous period (conversations, AI replies), active = last message < 24 h, replies by outcome, daily buckets `GroupBy(x.CreatedAtUtc.AddMinutes(offset).Date)` (translated to SQL; zero-filled in C#), per assistant (correlated counts; sorted after loading because EF can't ORDER BY a record property), status counts (now), tool usage (calls, succeeded, average ms, label), documents by status + chunks, follow-ups (escalated, tickets not closed, pending refunds). `AnalyticsPeriod.For(now, days, offset)`: local today, From = today − (days−1), StartUtc = local midnight in UTC |
 | `Features/Chat/ChatStreaming.cs` (9.4) | Optional `ChatEventFactory.Tool(name)`: for each `FunctionCallContent` in an update (FunctionInvokingChatClient passes calls through before running them) a `tool` event; public chat sends `{type:"tool", text: label}` only, playground adds `tool: name`. `ToolLabels.For(name)` (in `ToolContext.cs`) gives "Looking up products" / "Checking the order" / "Creating a support ticket". `GET /api/conversations/{id}/activity` → `ConversationActivityResponse(ToolCalls (label, outcome, summary, masked arguments, duration), Ticket?)` |
 | `Features/Chat/` | `AssistantChatService` (`BuildConversationAsync(assistantId, turns, ToolChannel)` → `PreparedChat(Messages, Sources, Tools, ToolContext)`; with tools: a per-request `FunctionInvokingChatClient` (`MaxToolRounds` 3, `IncludeDetailedErrors` false, `FunctionInvoker` = `ToolInvoker.For(context)`) and `ChatOptions.Tools` + `ToolMode.Auto`; retrieval for the latest user message only when the assistant has a Ready document; system prompt + history → `IChatClient`); `ChatStreaming` (shared SSE helper: waits for the first token, `ChatEventFactory<TEvent>` decides the payloads; optional `Started` hook (before the 200, may emit a first event) and `Completed` hook (`finally`, `ChatStreamResult(Outcome Completed/Failed/Cancelled, Text)`)); `ChatSource` (number, document id, file, chunk index, score, `Cited`) in replies and the `done` event; `Citations.Find` reads `[n]` / `[n, m]` from the finished answer (only numbers that were in the prompt); `ChatSource.MarkCited`; `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
@@ -218,6 +220,10 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunk 11.2: `tsc -b` and oxlint clean; `dotnet test` 338/338. Browser E2E (`dashboard-e2e.mjs`, real model) 14/14: empty
+account (zeros, chart drawn), after 2 conversations + 1 escalation: KPIs, previous-period text, needs-attention link,
+outcomes, assistant bar, tools table, end labels, hover tooltip with all series, keyboard ←, 30-row table, 7-day period
+(URL + 7 rows), no page errors. Screenshots checked in light and dark mode (layout fixes after the first look).
 Chunk 11.1: `dotnet test` 338/338 (the day bucketing runs as SQL on the Testcontainers PostgreSQL).
 Chunk 10.3: `dotnet test` 333/333; migration `AddRefundRequests` applied. Real model: with the first tool description
 the model refused ("this requires approval from a person, contact the store"); reworded ("call it whenever the customer
@@ -312,10 +318,10 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 11.2 (Phase 11 approved)
-11.2: dashboard UI on the Home page (after sign-in): period picker (7/30/90, browser's UTC offset), KPI tiles with change vs
-the previous period, a daily activity chart, per-assistant and tool tables, knowledge and "needs attention" links (Tickets,
-Approvals, escalated conversations). Charts hand-made (SVG/CSS), no chart library. Then phase-end E2E, cleanup, summary.
+## Exact next task: Phase 12 (Testing, Security & Documentation), after the user approves it
+Phase 11 is complete. Ask the user to approve Phase 12 before starting: 12.1 integration-test review (tenant isolation,
+auth), 12.2 security pass (prompt injection, uploads, authorization, rate limits, CORS), 12.3 final documentation and a
+one-command dev startup script.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
@@ -344,6 +350,10 @@ Approvals, escalated conversations). Charts hand-made (SVG/CSS), no chart librar
   rejected." result); the decision and note come through, and a fixed sentence is added whenever the reference is missing.
   Refunds are simulated (status change, no payment provider). The customer page polls every 10 s only while a decision is
   pending.
+- Dashboard (11.x): days use the browser's UTC offset at request time, so a DST change inside the period shifts those
+  days by an hour (an IANA time zone would fix it). When both series have the same values the lines overlap and only the
+  orange one is visible (tooltip and table carry both). Counts include playground tool calls but not playground chats
+  (they're not stored).
 - Grounding with tools: in an account WITHOUT documents, qwen3.5:2b answered "Do you have a physical store?" with "Yes …
   at [1]" (measured in 10.1; same prompt as 9.x, so not caused by the agent).
 - Prompt injection through documents: qwen3.5:2b can still follow instructions planted in a document when asked directly

@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 11 in progress: 11.1 done (analytics API). Next: **11.2** dashboard UI.
+**Current status:** Phase 11 complete: 11.1 (analytics API), 11.2 (dashboard UI). Next: **Phase 12** Testing, Security & Documentation (awaiting approval).
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -77,7 +77,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 
 ## Phase 11: Dashboard & Analytics
 - ✅ 11.1 Analytics API (conversations, active, AI messages, documents, trends)
-- ⬜ 11.2 Dashboard UI with simple charts
+- ✅ 11.2 Dashboard UI with simple charts
 
 ## Phase 12: Testing, Security & Documentation
 - ⬜ 12.1 Integration tests (`WebApplicationFactory`), focused on tenant isolation & auth
@@ -131,4 +131,5 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 | 10.1 | 2026-12-13 | Agent Framework 1.28.0 (last release on M.E.AI 10.x); `SupportAgentFactory` → `ChatClientAgent` around our function-invoking client; ASP.NET Core packages 10.0.16 + Bcl.Cryptography 10.0.16 (security advisories) (`83729e8`) |
 | 10.2 | 2026-12-13 | Up to 3 tool steps per turn (`MaxToolRounds` 4); `ConversationMemory` (`AIContextProvider`) from the audit log; `ToolCall.Reference`; verified orders re-checkable without email; paragraph break before tool calls (`861adc1`) |
 | 10.3 | 2026-12-13 | `request_refund` as `ApprovalRequiredAIFunction` (opt-in per assistant); policy pre-check; `RefundRequest` stores the paused `AgentSession`; Approvals page; Hangfire `RefundResumeJob` resumes the agent; customer chat polls for the decision; Phase 10 browser E2E 13/13 (`807d29c`) |
-| 11.1 | 2026-12-13 | `GET /api/analytics/overview` (`AnalyticsService`): SQL aggregates per tenant; periods 7/30/90 local days via `utcOffsetMinutes`; previous-period comparison; zero-filled daily trend; per assistant, tools, knowledge, follow-ups |
+| 11.1 | 2026-12-13 | `GET /api/analytics/overview` (`AnalyticsService`): SQL aggregates per tenant; periods 7/30/90 local days via `utcOffsetMinutes`; previous-period comparison; zero-filled daily trend; per assistant, tools, knowledge, follow-ups (`ca5cb7b`) |
+| 11.2 | 2026-12-13 | Dashboard on the home page: period filter in the URL, KPI tiles vs previous period, needs-attention links, SVG activity chart (crosshair tooltip, keyboard, table view), reply outcomes, per-assistant bars, tools, knowledge; palette validated for both modes; browser E2E 14/14 |
