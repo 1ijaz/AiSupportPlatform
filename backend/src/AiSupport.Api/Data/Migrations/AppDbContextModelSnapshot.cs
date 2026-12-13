@@ -130,6 +130,10 @@ namespace AiSupport.Api.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("can_create_tickets");
 
+                    b.Property<bool>("CanRequestRefunds")
+                        .HasColumnType("boolean")
+                        .HasColumnName("can_request_refunds");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
@@ -535,6 +539,10 @@ namespace AiSupport.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("placed_at_utc");
 
+                    b.Property<DateTimeOffset?>("RefundedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("refunded_at_utc");
+
                     b.Property<DateTimeOffset?>("ShippedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("shipped_at_utc");
@@ -635,6 +643,125 @@ namespace AiSupport.Api.Data.Migrations
                         .HasDatabaseName("ix_products_business_id_sku");
 
                     b.ToTable("products", (string)null);
+                });
+
+            modelBuilder.Entity("AiSupport.Api.Domain.RefundRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AgentSession")
+                        .HasColumnType("text")
+                        .HasColumnName("agent_session");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("AssistantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assistant_id");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<Guid?>("ConversationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at_utc");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("decision_note");
+
+                    b.Property<string>("OrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("order_number");
+
+                    b.Property<string>("PendingApprovals")
+                        .HasColumnType("text")
+                        .HasColumnName("pending_approvals");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("reference");
+
+                    b.Property<DateTimeOffset>("RequestedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at_utc");
+
+                    b.Property<string>("ResultNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("result_note");
+
+                    b.Property<DateTimeOffset?>("ResumedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resumed_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_refund_requests");
+
+                    b.HasIndex("AssistantId")
+                        .HasDatabaseName("ix_refund_requests_assistant_id");
+
+                    b.HasIndex("ConversationId")
+                        .HasDatabaseName("ix_refund_requests_conversation_id");
+
+                    b.HasIndex("BusinessId", "OrderNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_refund_requests_business_id_order_number")
+                        .HasFilter("status IN ('Pending', 'Approved', 'Refunded')");
+
+                    b.HasIndex("BusinessId", "Reference")
+                        .IsUnique()
+                        .HasDatabaseName("ix_refund_requests_business_id_reference");
+
+                    b.HasIndex("BusinessId", "Status", "RequestedAtUtc")
+                        .HasDatabaseName("ix_refund_requests_business_id_status_requested_at_utc");
+
+                    b.ToTable("refund_requests", (string)null);
                 });
 
             modelBuilder.Entity("AiSupport.Api.Domain.SupportTicket", b =>
@@ -1088,6 +1215,28 @@ namespace AiSupport.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_products_businesses_business_id");
+                });
+
+            modelBuilder.Entity("AiSupport.Api.Domain.RefundRequest", b =>
+                {
+                    b.HasOne("AiSupport.Api.Domain.Assistant", null)
+                        .WithMany()
+                        .HasForeignKey("AssistantId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_refund_requests_assistants_assistant_id");
+
+                    b.HasOne("AiSupport.Api.Domain.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_refund_requests_businesses_business_id");
+
+                    b.HasOne("AiSupport.Api.Domain.Conversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_refund_requests_conversations_conversation_id");
                 });
 
             modelBuilder.Entity("AiSupport.Api.Domain.SupportTicket", b =>

@@ -57,7 +57,7 @@ export interface ConversationFilters {
 }
 
 // 9.4: what the assistant did in a conversation (audit log, arguments masked) and its ticket.
-export type ToolCallOutcome = 'Succeeded' | 'NotVerified' | 'Blocked' | 'InvalidArguments' | 'Repeated' | 'Failed'
+export type ToolCallOutcome = 'Succeeded' | 'NotVerified' | 'Blocked' | 'InvalidArguments' | 'Repeated' | 'Failed' | 'AwaitingApproval'
 
 export interface ToolCallEntry {
   id: string

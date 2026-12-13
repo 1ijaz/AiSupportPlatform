@@ -41,6 +41,7 @@ backend/
 │   │   ├── Conversations/
 │   │   ├── Tools/                 # AI function-calling tools (Phase 9)
 │   │   ├── Agents/                # ✅ Agent Framework: SupportAgentFactory (ChatClientAgent per request), ConversationMemory
+│   │   ├── Refunds/               # ✅ human in the loop: RefundApprovalFlow (pause), RefundsController (approve/reject), RefundResumeJob
 │   │   └── Analytics/
 │   └── AI/                        # ✅ AI plumbing, provider-agnostic: settings, error-translating IChatClient middleware, Ollama health check
 │       ├── AiServiceRegistration.cs   # ✅ the ONLY place that creates the Ollama client

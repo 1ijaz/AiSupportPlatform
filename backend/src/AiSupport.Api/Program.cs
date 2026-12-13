@@ -12,6 +12,7 @@ using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
 using AiSupport.Api.Features.Agents;
+using AiSupport.Api.Features.Refunds;
 using AiSupport.Api.Features.Assistants;
 using AiSupport.Api.Features.Auth;
 using AiSupport.Api.Features.Businesses;
@@ -205,6 +206,8 @@ builder.Services.AddScoped<IConversationService, ConversationService>();
 builder.Services.AddScoped<ProductTools>();
 builder.Services.AddScoped<OrderTools>();
 builder.Services.AddScoped<TicketTools>();
+builder.Services.AddScoped<RefundTools>();
+builder.Services.AddScoped<RefundApprovalFlow>();   // 10.3: human-in-the-loop refunds
 builder.Services.AddScoped<ToolInvoker>();
 builder.Services.AddScoped<SupportAgentFactory>();
 builder.Services.AddScoped<IAssistantToolbox, AssistantToolbox>();
@@ -259,6 +262,7 @@ builder.Services.AddHangfire(config => config
 builder.Services.AddHangfireServer(options => options.WorkerCount = 2);
 builder.Services.AddScoped<DocumentProcessingJob>();
 builder.Services.AddSingleton<IDocumentProcessingScheduler, HangfireDocumentProcessingScheduler>();
+builder.Services.AddSingleton<IRefundResumeScheduler, HangfireRefundResumeScheduler>();
 
 // AUTHENTICATION = "who are you?" The JwtBearer handler reads "Authorization: Bearer <token>",
 // checks the signature, issuer, audience and expiry, and turns the claims into HttpContext.User.

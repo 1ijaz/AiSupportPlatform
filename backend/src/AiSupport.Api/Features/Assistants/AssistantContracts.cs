@@ -28,7 +28,8 @@ public sealed record AssistantRequest(
 
     bool IsActive,
 
-    bool CanCreateTickets = false);   // optional in JSON: older clients leave the ticket tool off
+    bool CanCreateTickets = false,    // optional in JSON: older clients leave the ticket tool off
+    bool CanRequestRefunds = false);  // 10.3: same for refund requests (each one still needs a person's approval)
 
 // List view: just enough for a table. SystemInstructions can be long, so it's left out.
 public sealed record AssistantSummaryResponse(
@@ -44,6 +45,7 @@ public sealed record AssistantResponse(
     string SystemInstructions,
     bool IsActive,
     bool CanCreateTickets,
+    bool CanRequestRefunds,
     string PublicKey,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc);

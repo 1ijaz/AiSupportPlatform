@@ -8,6 +8,7 @@ import { AssistantsListPage } from './features/assistants/AssistantsListPage'
 import { CustomerChatPage } from './features/chat/CustomerChatPage'
 import { ConversationDetailPage } from './features/conversations/ConversationDetailPage'
 import { ConversationsListPage } from './features/conversations/ConversationsListPage'
+import { ApprovalsPage } from './features/refunds/ApprovalsPage'
 import { StorePage } from './features/store/StorePage'
 import { TicketsPage } from './features/tickets/TicketsPage'
 import { BusinessProfilePage } from './pages/BusinessProfilePage'
@@ -47,6 +48,7 @@ export const router = createBrowserRouter([
           { path: 'conversations/:id', element: <ConversationDetailPage /> },
           { path: 'store', element: <StorePage /> },
           { path: 'tickets', element: <TicketsPage /> },
+          { path: 'approvals', element: <ApprovalsPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

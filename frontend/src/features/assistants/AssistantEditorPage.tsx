@@ -12,6 +12,7 @@ const emptyForm: AssistantRequest = {
   systemInstructions: '',
   isActive: false,
   canCreateTickets: false,
+  canRequestRefunds: false,
 }
 
 // One page for both "new" (/assistants/new) and "edit" (/assistants/:id).
@@ -52,6 +53,7 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
           systemInstructions: assistant.systemInstructions,
           isActive: assistant.isActive,
           canCreateTickets: assistant.canCreateTickets,
+          canRequestRefunds: assistant.canRequestRefunds,
         })
       })
       .catch((err: unknown) => {
@@ -208,6 +210,15 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
             onChange={(e) => set('canCreateTickets', e.target.checked)}
           />
           Can create support tickets: hands a problem to your team (Tickets page) and marks the conversation Escalated
+        </label>
+
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={form.canRequestRefunds}
+            onChange={(e) => set('canRequestRefunds', e.target.checked)}
+          />
+          Can request refunds: for delivered orders; every refund waits for your approval (Approvals page)
         </label>
 
         {!isNew && (

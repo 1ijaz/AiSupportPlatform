@@ -72,7 +72,10 @@ public sealed class PublicChatController(
             return NotFound();
 
         var messages = await conversations.MessagesAsync(conversation.Id, cancellationToken);
-        return new PublicConversationResponse(conversation.Id, messages
+        // 10.3: a refund decision is still to be posted here, so the page keeps checking for it.
+        var awaitingApproval = await db.RefundRequests.AnyAsync(
+            r => r.ConversationId == conversation.Id && r.ResumedAtUtc == null, cancellationToken);
+        return new PublicConversationResponse(conversation.Id, awaitingApproval, messages
             .Select(m => new PublicMessage(
                 m.Role == MessageRole.Customer ? "user" : "assistant", m.Content, m.Outcome?.ToString(),
                 GroupByFile(m.Sources.Select(s => (s.FileName, s.Number)))))
@@ -124,7 +127,8 @@ public sealed class PublicChatController(
                 new ChatEventFactory<PublicChatEvent>(
                     text => new PublicChatEvent("delta", Text: text),
                     _ => new PublicChatEvent("error", Message: UnavailableMessage),
-                    s => new PublicChatEvent("done", Sources: CitedFiles(prepared.Sources, s.Text)))
+                    s => new PublicChatEvent("done", Sources: CitedFiles(prepared.Sources, s.Text),
+                        AwaitingApproval: prepared.ToolContext.AwaitingApproval ? true : null))
                 {
                     // The model has started answering: store the customer's message (and start the conversation).
                     // Not earlier: if the AI is down (503), nothing half-done is left behind.
@@ -228,9 +232,10 @@ public sealed record PublicChatSource(string FileName, IReadOnlyList<int> Number
 
 public sealed record PublicChatEvent(
     string Type, string? Text = null, string? Message = null, IReadOnlyList<PublicChatSource>? Sources = null,
-    Guid? ConversationId = null, string? ConversationToken = null);
+    Guid? ConversationId = null, string? ConversationToken = null, bool? AwaitingApproval = null);
 
-public sealed record PublicConversationResponse(Guid Id, IReadOnlyList<PublicMessage> Messages);
+// AwaitingApproval (10.3): a refund in this conversation waits for the team; its answer will be added here.
+public sealed record PublicConversationResponse(Guid Id, bool AwaitingApproval, IReadOnlyList<PublicMessage> Messages);
 
 // Role "user" / "assistant" like the chat API; Outcome for replies: Completed, Stopped or Failed.
 public sealed record PublicMessage(string Role, string Content, string? Outcome, IReadOnlyList<PublicChatSource> Sources);

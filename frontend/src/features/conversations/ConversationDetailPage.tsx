@@ -176,6 +176,7 @@ const toolOutcomeText: Record<string, string> = {
   InvalidArguments: 'Details missing',
   Repeated: 'Repeated',
   Failed: 'Failed',
+  AwaitingApproval: 'Awaiting approval',
 }
 
 // 9.4: what the assistant DID in this conversation: the tool calls from the audit log (customer emails masked) and the

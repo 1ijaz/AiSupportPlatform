@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-13 · **Last completed chunk:** 10.2 · **Next chunk:** 10.3 (Phase 10 approved as a whole: do all chunks, commit each)
+**Last updated:** 2026-12-13 · **Last completed chunk:** 10.3 (Phase 10 complete) · **Next:** Phase 11, awaiting the user's approval
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -39,12 +39,13 @@ Chunk 9.3: `create_support_ticket` (opt-in per assistant) creates a `SupportTick
 Chunk 9.4: `tool` events in both chat streams (indicators), "Assistant activity" on the conversation page. **Phase 9 complete.**
 Chunk 10.1: every chat runs as a Microsoft Agent Framework `ChatClientAgent` (`Features/Agents/SupportAgentFactory`).
 Chunk 10.2: multi-step tool use (up to 3 steps per answer) and conversation memory (`ConversationMemory`).
+Chunk 10.3: human-in-the-loop refunds (`request_refund` pauses the agent; Approvals page; `RefundResumeJob` resumes it).
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 `83729e8`, 10.2 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 `83729e8`, 10.2 `861adc1`, 10.3 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -82,6 +83,10 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.
 | `Features/Tools/` | `ToolContext` (AssistantId, Channel Playground/CustomerChat, settable ConversationId) + `ToolNames`; `IAssistantToolbox`/`AssistantToolbox` (scoped; creates the request's `AIFunction`s via `AIFunctionFactory.Create`; `search_products` only if the business has products); `ProductTools.SearchAsync(query)` (words ≥ 2 chars, max 8, ILIKE ANY on name/SKU/description with escaping, top 50 candidates ranked name ×2, max 5 → `ProductSearchResult(Products, Note)` with `ProductInfo(Name, Sku, Price "129.00 USD", Availability text, Description)`); `OrderTools.CheckStatusAsync(context, orderNumber, email)` (missing → InvalidArguments; ≥ 3 NotVerified calls in this conversation → Blocked (playground never; customer chat without a conversation fails closed); number+email must match, else the same `NotVerifiedMessage`; returns customer-safe `OrderInfo`); `ToolInvoker` (scoped; `For(context)` = the `FunctionInvoker`: repeated-call guard, stopwatch, reads `IToolOutcome` (Outcome + Summary, `[JsonIgnore]`) from the result, writes a `ToolCall` (save errors logged, never thrown), serializes the result compactly; `MaskArguments`/`MaskEmail` "a***@x.com"). Tools use `MarshalResult` so the invoker sees the typed result; `TicketTools.CreateAsync(context, name, email, subject, description)` (offered only if `Assistant.CanCreateTickets`; missing name / invalid email / description < 10 → InvalidArguments listing what to ask for; blank subject derived from the description; customer chat without a conversation → Blocked; existing ticket for the conversation → Repeated with the same reference; creates the ticket and sets the conversation Escalated in one SaveChanges) |
 | `Features/Agents/SupportAgentFactory.cs` (10.1) | Scoped. `Create(PreparedChat)` → `ChatClientAgent` (Name = assistant name, `ChatOptions` with tools + `ToolMode.Auto`) around OUR client: plain `IChatClient`, or with tools a per-request `FunctionInvokingChatClient` (`MaxToolRounds` 3, `IncludeDetailedErrors` false, `FunctionInvoker = ToolInvoker.For`). The agent adds its own invoker only if the client has none; its other default layers (approval handling) stay on. `AssistantChatService` runs `RunAsync` / `RunStreamingAsync(messages)` without a session and converts back with `AsChatResponse()` / `AsChatResponseUpdate()`; `PreparedChat` now starts with `AssistantName` |
 | `Features/Agents/ConversationMemory.cs` (10.2) | `AIContextProvider` (customer chat with tools only): at the start of each run reads this conversation's Succeeded `check_order_status` / `create_support_ticket` audit rows with a `Reference` and returns `AIContext.Instructions` ("Known from earlier in this conversation (recorded by the system): - Order X was verified … - Support ticket T-… was already created …"); reaches Ollama as `ChatOptions.Instructions`. `PublicChatController` sets `ToolContext.ConversationId` right after building the chat for continued conversations. `ToolCall.Reference` (≤ 50, migration `AddToolCallReference`) via `IToolOutcome.Reference` (order number on success / not verified / missing email; ticket reference). `OrderTools.VerifiedEarlierAsync`: an empty email is accepted only for an order Succeeded earlier in the same conversation. `MaxToolRounds` 4. `ChatStreaming` inserts "\n\n" when a tool call follows text |
+| `Features/Tools/RefundTools.cs` (10.3) | `request_refund(orderNumber, email, reason)`, offered in CUSTOMER chats only, when the store has orders and `Assistant.CanRequestRefunds` (or the job carries an approval), wrapped in `ApprovalRequiredAIFunction` (FICC returns a `ToolApprovalRequestContent` instead of running it). `CheckAsync` (before anyone is asked): conversation required; number; email or verified earlier; verification limit (refund NotVerified counts too); order + email match; no Pending/Approved/Refunded refund for the order (Repeated); Delivered; within `RefundWindowDays` 30. `ExecuteAsync` (after approval only): needs `ToolContext.ApprovedRefundId` (set by the job, never by the chat) and a matching Approved row; re-checks Delivered → `Order.Refund` + `MarkRefunded`, else `MarkFailed` |
+| `Features/Refunds/RefundApprovalFlow.cs` (10.3) | Called by `AssistantChatService.StreamAsync` (session-based run when the refund tool is offered) with the run's approval requests: other tools in the same step → approved; extra refund requests → rejected; failing policy → `CreateResponse(false, message)` + audit, the run continues so the model explains (`MaxApprovalRounds` 2, then a fixed message). Passing → `RefundRequest` (session JSON + `PendingApproval` list, refund first) saved, audit `AwaitingApproval` (Reference = R-…), `ToolContext.AwaitingApproval`, fixed `PausedMessage` streamed. `ChatStreaming` emits the tool event for approval requests too |
+| `Features/Refunds/RefundsController.cs`, `RefundResumeJob.cs` (10.3) | `GET /api/refunds?status`, `POST /api/refunds/{id}/approve {note?}`, `POST …/reject {note}` (note required → 400; already decided or concurrent → 409 via `RefundAlreadyDecidedException` / xmin row version; other tenant → 404), records `DecidedBy` (JWT email), enqueues `RefundResumeJob` (Hangfire, `AutomaticRetry(0)`, `RunAs`). The job rebuilds the tools (with `ApprovedRefundId`), deserializes the session, runs with the approval responses (rejection reason includes the note), executes directly if the agent failed, audits, posts the reply (`WithOutcome` appends a fixed sentence when the model leaves out the reference) and `MarkResumed` clears the session in the same save; retries on `ConversationBusyException` |
+| `Domain/RefundRequest.cs` (10.3) | `refund_requests` (migration `AddRefundRequests`): Reference R-XXXXXX, AssistantId/ConversationId SetNull, OrderNumber, Amount, Currency, Reason, Status Pending/Approved/Rejected/Refunded/Failed, DecidedBy, DecisionNote, ResultNote, AgentSession + PendingApprovals as TEXT (jsonb reorders keys and breaks `$type`), timestamps; unique (business, order) filtered to Pending/Approved/Refunded. Also `Order.Refund`/`RefundedAtUtc`/`OrderStatus.Refunded`, `Assistant.CanRequestRefunds`, `ToolCallOutcome.AwaitingApproval`. `ConversationMemory` lists the conversation's refunds; `PublicConversationResponse.AwaitingApproval` + done event `awaitingApproval` |
 | `Features/Chat/ChatStreaming.cs` (9.4) | Optional `ChatEventFactory.Tool(name)`: for each `FunctionCallContent` in an update (FunctionInvokingChatClient passes calls through before running them) a `tool` event; public chat sends `{type:"tool", text: label}` only, playground adds `tool: name`. `ToolLabels.For(name)` (in `ToolContext.cs`) gives "Looking up products" / "Checking the order" / "Creating a support ticket". `GET /api/conversations/{id}/activity` → `ConversationActivityResponse(ToolCalls (label, outcome, summary, masked arguments, duration), Ticket?)` |
 | `Features/Chat/` | `AssistantChatService` (`BuildConversationAsync(assistantId, turns, ToolChannel)` → `PreparedChat(Messages, Sources, Tools, ToolContext)`; with tools: a per-request `FunctionInvokingChatClient` (`MaxToolRounds` 3, `IncludeDetailedErrors` false, `FunctionInvoker` = `ToolInvoker.For(context)`) and `ChatOptions.Tools` + `ToolMode.Auto`; retrieval for the latest user message only when the assistant has a Ready document; system prompt + history → `IChatClient`); `ChatStreaming` (shared SSE helper: waits for the first token, `ChatEventFactory<TEvent>` decides the payloads; optional `Started` hook (before the 200, may emit a first event) and `Completed` hook (`finally`, `ChatStreamResult(Outcome Completed/Failed/Cancelled, Text)`)); `ChatSource` (number, document id, file, chunk index, score, `Cited`) in replies and the `done` event; `Citations.Find` reads `[n]` / `[n, m]` from the finished answer (only numbers that were in the prompt); `ChatSource.MarkCited`; `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
 | `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Chunking/` (`TextChunker` + `ChunkingSettings` from `Ai:Chunking`: 1,200 chars, 200 overlap, paragraph → line → sentence → word boundaries, `TextChunk(Index, StartOffset, Text)`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`: extract → chunk → embed → `IVectorStore.ReplaceDocumentAsync` → one PostgreSQL transaction (text, chunk rows, Ready) via the execution strategy; any failure removes the document's vectors and chunk rows; `AiUnavailableException` → "…Press Retry"; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
@@ -103,7 +108,7 @@ a dummy hash check (timing); register inserts business + user in ONE `SaveChange
 Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup and the public chat's assistant lookup by key
 (both justified in comments). Rate limits: `/api/auth/*` 10/min per IP, public chat messages 10/min per IP.
 
-### Tests, 320 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
+### Tests, 333 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
 - `tests/AiSupport.UnitTests` (no Docker): `Domain/BusinessTests`, `Domain/AssistantTests`, `Auth/JwtTokenServiceTests`
   (`FakeTimeProvider`), `TenantContextTests` (incl. `RunAs`), `AI/SystemPromptBuilderTests`, `AI/ErrorTranslatingChatClientTests`,
   `KnowledgeBase/TextExtractorTests` (real PDFs via PdfPig's `PdfDocumentBuilder`, real DOCX via Open XML SDK),
@@ -156,6 +161,12 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
   records `Instructions`. `Agents/AgentMemoryTests` (3 tools in one turn; verified order remembered in its conversation
   only, other orders and new conversations still need the email, references audited; ticket remembered; playground has no
   memory). `ToolActivityTests`: text before a tool call is followed by a paragraph break.
+  10.3: `Agents/RefundApprovalTests` (pause: fixed message, tool not run, session stored, audit AwaitingApproval, transcript
+  awaitingApproval, memory; approve → job (real Hangfire worker, polled) refunds the order, posts the agent's answer, second
+  decision 409; reject needs a note, no refund, the model is told; policy refusals (not delivered, wrong/missing email,
+  duplicate across conversations) never create a request; tool offered only in customer chats with the flag; tenant
+  isolation). Unit: `AgentFrameworkApprovalContractTests` (pause → serialize → resume pins the AF 1.28 behaviour; rejected
+  approval doesn't run the tool), `RefundRequestTests`.
 - Mutation checks done: breaking the read filter fails 2 tests; disabling the write guard fails 10. Phase 6: chunker paragraph
   rule, surrogate guard, overlap snap; vector tenant filter in search (4 fail) and delete (2 fail); stale-vector delete; failure
   cleanup; vector delete on document delete: each caught.
@@ -202,6 +213,13 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunk 10.3: `dotnet test` 333/333; migration `AddRefundRequests` applied. Real model: with the first tool description
+the model refused ("this requires approval from a person, contact the store"); reworded ("call it whenever the customer
+asks…; that is how refunds work here") it checked the order and requested the refund (2 of 2). Approve → resumed in ~13 s,
+Refunded, correct answer with reference. Reject → decision and note conveyed (3 of 3), but the model opens with "I
+couldn't find…". Phase 10 browser E2E (`refunds-e2e.mjs`) 13/13: request → waiting note → Approvals (reject without note
+refused, approve) → the open customer chat shows the answer without reload → Refunded in Approvals and Store data →
+activity shows Awaiting approval with masked email. Phase 9 browser E2E rerun: 14/14.
 Chunk 10.2: `dotnet test` 320/320; migration `AddToolCallReference` applied. Real model: "check it again" re-verified
 the order; a second ticket request got the existing reference (audited Repeated); one message "check SS-10423 and open a
 ticket" ran both tools in one answer. Before the "outcome of EACH" prompt line the answer dropped the ticket reference
@@ -288,13 +306,9 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 10.3 (Phase 10 approved)
-10.3: refund requests through `ApprovalRequiredAIFunction` (`request_refund`, opt-in per assistant): the agent pauses with a
-`ToolApprovalRequestContent`; the server pre-checks (verified order, delivered, within the return window, one per order),
-saves the serialized `AgentSession` with a `RefundRequest` (Pending) and tells the customer it awaits approval (invalid
-requests are rejected at once so the model explains why). The business approves/rejects on an Approvals page; a Hangfire job
-resumes the agent with the approval response, the tool runs (order refunded, audited) and the reply is added to the
-conversation. Then phase-end E2E, cleanup, summary.
+## Exact next task: Phase 11 (Dashboard & Analytics), after the user approves it
+Phase 10 is complete. Ask the user to approve Phase 11 before starting (see PROJECT-ROADMAP.md for its chunks). Useful data
+already recorded: conversations/messages (outcomes, timestamps), tool calls (outcomes, durations), tickets, refunds.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
@@ -318,6 +332,11 @@ conversation. Then phase-end E2E, cleanup, summary.
   runtime install by the user.
 - Memory (10.2): qwen3.5:2b sometimes calls `create_support_ticket` again despite the memory note; the tool's idempotency
   returns the same reference, but the model may phrase it as "I've created" again.
+- Refunds (10.3): qwen3.5:2b says "I can process a refund for you" BEFORE calling the tool (the fixed message that follows
+  is correct). After a rejection it often opens with "I couldn't find…" (probably from the framework's "Tool call invocation
+  rejected." result); the decision and note come through, and a fixed sentence is added whenever the reference is missing.
+  Refunds are simulated (status change, no payment provider). The customer page polls every 10 s only while a decision is
+  pending.
 - Grounding with tools: in an account WITHOUT documents, qwen3.5:2b answered "Do you have a physical store?" with "Yes …
   at [1]" (measured in 10.1; same prompt as 9.x, so not caused by the agent).
 - Prompt injection through documents: qwen3.5:2b can still follow instructions planted in a document when asked directly

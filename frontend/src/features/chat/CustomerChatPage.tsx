@@ -32,6 +32,8 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [restoring, setRestoring] = useState(() => loadSaved(publicKey) !== null)
+  // 10.3: a refund request waits for the team; their answer is added to the conversation later, so the page checks.
+  const [teamPending, setTeamPending] = useState(false)
   const conversationRef = useRef<SavedConversation | null>(loadSaved(publicKey))
   const chat = useStreamingChat<PublicChatDone>(
     (history, signal) => streamAndRemember(history[history.length - 1].content, signal),
@@ -105,7 +107,10 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
     const controller = new AbortController()
     publicChatApi
       .conversation(publicKey, saved.id, saved.token, controller.signal)
-      .then((found) => chat.restore(found.messages.map(toView)))
+      .then((found) => {
+        chat.restore(found.messages.map(toView))
+        setTeamPending(found.awaitingApproval)
+      })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
         if (err instanceof ApiError && err.status === 404) forget(publicKey)
@@ -122,6 +127,33 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'end' })
   }, [chat.messages])
+
+  // Waiting for the team (from the stored conversation, or the answer that just requested a refund): check every
+  // POLL_MS until the decision is posted. Polling, not a push channel: one cheap GET, and only while something is pending.
+  const awaitingTeam = !chat.streaming && (teamPending || chat.messages.at(-1)?.done?.awaitingApproval === true)
+  const knownMessages = chat.messages.length
+  useEffect(() => {
+    const saved = conversationRef.current
+    if (!awaitingTeam || !saved) return
+    const controller = new AbortController()
+    const timer = window.setInterval(() => {
+      publicChatApi
+        .conversation(publicKey, saved.id, saved.token, controller.signal)
+        .then((found) => {
+          if (found.messages.length > knownMessages) chat.restore(found.messages.map(toView))
+          setTeamPending(found.awaitingApproval)
+        })
+        .catch(() => {
+          // Offline for a moment: try again at the next tick.
+        })
+    }, POLL_MS)
+    return () => {
+      window.clearInterval(timer)
+      controller.abort()
+    }
+    // chat.restore only sets state (stable in effect).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [awaitingTeam, knownMessages, publicKey])
 
   // Takes the text explicitly: on Enter it comes from the textarea itself, because the `input` state may not have
   // re-rendered yet after very fast typing or pasting (found by the browser test).
@@ -193,6 +225,11 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
               )}
             </div>
           ))}
+          {awaitingTeam && (
+            <p className="awaiting-team" role="status">
+              Waiting for the team's decision. This page updates automatically.
+            </p>
+          )}
           <div ref={bottomRef} />
         </div>
 
@@ -222,6 +259,8 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
     </main>
   )
 }
+
+const POLL_MS = 10_000
 
 interface SavedConversation {
   id: string

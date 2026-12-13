@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 10 in progress: 10.1 done (chats run as a `ChatClientAgent`, Agent Framework 1.28), 10.2 done (multi-step tools, conversation memory). Next: **10.3** refund approvals (human in the loop).
+**Current status:** Phase 10 complete: 10.1 (chats run as a `ChatClientAgent`, Agent Framework 1.28), 10.2 (multi-step tools, conversation memory), 10.3 (refund approvals, human in the loop). Next: **Phase 11** Dashboard & Analytics (awaiting approval).
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -73,7 +73,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 ## Phase 10: AI Agents (Microsoft Agent Framework)
 - ✅ 10.1 Concepts (agent vs chatbot); add Agent Framework; wrap `IChatClient` in a `ChatClientAgent`
 - ✅ 10.2 Agent with tools + multi-step execution; agent threads/memory
-- ⬜ 10.3 Human-in-the-loop approval for a sensitive action (e.g. refund request) with admin approval UI
+- ✅ 10.3 Human-in-the-loop approval for a sensitive action (e.g. refund request) with admin approval UI
 
 ## Phase 11: Dashboard & Analytics
 - ⬜ 11.1 Analytics API (conversations, active, AI messages, documents, trends)
@@ -129,4 +129,5 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 | 9.3 | 2026-12-13 | `SupportTicket` + `create_support_ticket` (opt-in per assistant, validated, one per conversation, escalates); `/api/tickets` + Tickets page (`52febeb`) |
 | 9.4 | 2026-12-13 | `tool` SSE events (label; name in the playground) → indicators; conversation activity (audit + ticket); Phase 9 browser E2E 14/14 (`6f19d17`) |
 | 10.1 | 2026-12-13 | Agent Framework 1.28.0 (last release on M.E.AI 10.x); `SupportAgentFactory` → `ChatClientAgent` around our function-invoking client; ASP.NET Core packages 10.0.16 + Bcl.Cryptography 10.0.16 (security advisories) (`83729e8`) |
-| 10.2 | 2026-12-13 | Up to 3 tool steps per turn (`MaxToolRounds` 4); `ConversationMemory` (`AIContextProvider`) from the audit log; `ToolCall.Reference`; verified orders re-checkable without email; paragraph break before tool calls |
+| 10.2 | 2026-12-13 | Up to 3 tool steps per turn (`MaxToolRounds` 4); `ConversationMemory` (`AIContextProvider`) from the audit log; `ToolCall.Reference`; verified orders re-checkable without email; paragraph break before tool calls (`861adc1`) |
+| 10.3 | 2026-12-13 | `request_refund` as `ApprovalRequiredAIFunction` (opt-in per assistant); policy pre-check; `RefundRequest` stores the paused `AgentSession`; Approvals page; Hangfire `RefundResumeJob` resumes the agent; customer chat polls for the decision; Phase 10 browser E2E 13/13 |

@@ -65,7 +65,10 @@ public static class ChatStreaming
                 // Phase 9: the model asked for a tool. FunctionInvokingChatClient passes the call through to us before it
                 // runs the tool, so the client can show "Checking the order…" during the wait (a tool answer takes two
                 // model calls, ~15–25 s on this CPU).
-                var calls = update.Contents.OfType<FunctionCallContent>().ToList();
+                // 10.3: a call that needs approval arrives as a ToolApprovalRequestContent instead; shown the same way.
+                var calls = update.Contents.OfType<FunctionCallContent>()
+                    .Concat(update.Contents.OfType<ToolApprovalRequestContent>().Select(r => r.ToolCall).OfType<FunctionCallContent>())
+                    .ToList();
                 // 10.2: a multi-step answer can say "I'll open a ticket now." BEFORE the call and then continue after it.
                 // Without a break the two parts run together ("now.I've opened…"), so the stream inserts a paragraph.
                 if (calls.Count > 0 && text.Length > 0 && !char.IsWhiteSpace(text[^1]))

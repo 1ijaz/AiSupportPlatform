@@ -17,6 +17,7 @@ export interface PublicChatSource {
 // Customers only see the documents the answer cited (with the [n] numbers used in the text), nothing internal.
 export interface PublicChatDone {
   sources: PublicChatSource[]
+  awaitingApproval?: boolean // 10.3: the answer requested a refund; the team's decision will be posted later
 }
 
 // The server stores the conversation (8.1): send only the new message, plus the conversation to continue (if any).
@@ -45,6 +46,7 @@ export interface PublicMessage {
 
 export interface PublicConversation {
   id: string
+  awaitingApproval: boolean // a refund decision is still to be posted in this conversation
   messages: PublicMessage[]
 }
 

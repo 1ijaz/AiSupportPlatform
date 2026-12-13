@@ -6,6 +6,7 @@ using AiSupport.Api.AI.Retrieval;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
 using AiSupport.Api.Features.Agents;
+using AiSupport.Api.Features.Refunds;
 using AiSupport.Api.Features.Tools;
 using Microsoft.Agents.AI;
 using Microsoft.EntityFrameworkCore;
@@ -42,10 +43,17 @@ public interface IAssistantChatService
 // model answers" loop with those tools.
 public sealed class AssistantChatService(
     AppDbContext db, IKnowledgeRetriever retriever, IAssistantToolbox toolbox, SupportAgentFactory agents,
-    IOptions<AiSettings> aiOptions)
+    RefundApprovalFlow approvals, IOptions<AiSettings> aiOptions)
     : IAssistantChatService
 {
     private readonly AiSettings _settings = aiOptions.Value;
+
+    // How often one customer message may go "model asks approval → policy says no → model tries again". A model that keeps
+    // asking for a refund the rules refuse is stopped with a fixed answer.
+    public const int MaxApprovalRounds = 2;
+
+    public const string ApprovalLoopMessage =
+        "I can't request that refund. If you think this is wrong, I can create a support ticket for the team.";
 
     public async Task<PreparedChat?> BuildConversationAsync(
         Guid assistantId, IReadOnlyList<ChatTurn> turns, ToolChannel channel, CancellationToken cancellationToken)
@@ -114,9 +122,42 @@ public sealed class AssistantChatService(
         // With tools, the stream also carries the function calls and their results (no text) between the text parts.
         // The agent's updates carry the same contents as the model's (text, function calls, usage), so they convert back to
         // ChatResponseUpdates for the shared SSE helper.
-        await foreach (var update in agents.Create(chat).RunStreamingAsync(chat.Messages, cancellationToken: cancellationToken))
+        var agent = agents.Create(chat);
+        if (!chat.Tools.Any(t => t.Name == ToolNames.RequestRefund))
         {
-            yield return update.AsChatResponseUpdate();
+            await foreach (var update in agent.RunStreamingAsync(chat.Messages, cancellationToken: cancellationToken))
+                yield return update.AsChatResponseUpdate();
+            yield break;
+        }
+
+        // 10.3: an approval-required tool is offered, so the run may PAUSE. Run inside a session: the session is what gets
+        // stored when it pauses, and what a policy refusal continues in.
+        var session = await agent.CreateSessionAsync(cancellationToken);
+        IEnumerable<ChatMessage> input = chat.Messages;
+        for (var round = 0; ; round++)
+        {
+            var requests = new List<ToolApprovalRequestContent>();
+            await foreach (var update in agent.RunStreamingAsync(input, session, cancellationToken: cancellationToken))
+            {
+                requests.AddRange(update.Contents.OfType<ToolApprovalRequestContent>());
+                yield return update.AsChatResponseUpdate();   // the SSE helper shows "Requesting a refund"
+            }
+            if (requests.Count == 0)
+                yield break;
+
+            if (round == MaxApprovalRounds)
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, ApprovalLoopMessage);
+                yield break;
+            }
+
+            var decision = await approvals.DecideAsync(agent, session, chat.ToolContext, requests, cancellationToken);
+            if (decision.PausedMessage is { } paused)
+            {
+                yield return new ChatResponseUpdate(ChatRole.Assistant, paused);
+                yield break;
+            }
+            input = [new ChatMessage(ChatRole.User, [.. decision.Responses])];
         }
     }
 }

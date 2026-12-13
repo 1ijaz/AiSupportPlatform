@@ -217,3 +217,9 @@ conversation page shows the **Assistant activity**: every tool call (masked argu
 **Agent (Phase 10):** chats run as a Microsoft Agent Framework agent. It can take several steps in one answer (check an
 order, then open a ticket) and remembers what the system verified earlier in the same conversation (a verified order can
 be checked again without the email; an existing ticket isn't duplicated).
+
+**Refund approvals (human in the loop, 10.3):** with "Can request refunds" on, the assistant can request a refund for a
+delivered order. The agent then PAUSES: the request is checked against the rules (verified customer, delivered, within 30
+days, one per order), saved with the agent's state, and shown on the **Approvals** page. When someone approves or rejects
+it, a background job resumes the agent: it carries the decision out (the order becomes Refunded) and answers the customer
+in their open chat, which updates by itself.

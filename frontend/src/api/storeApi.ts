@@ -12,7 +12,7 @@ export interface Product {
   stockQuantity: number
 }
 
-export type OrderStatus = 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled'
+export type OrderStatus = 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled' | 'Refunded'
 
 export interface OrderItem {
   sku: string

@@ -57,7 +57,7 @@ public sealed class OrderTools(AppDbContext db)
             return OrderStatusResult.Refused(BlockedMessage, ToolCallOutcome.Blocked, "Too many failed verifications");
 
         var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.OrderNumber == number, cancellationToken);
-        if (order is null || (hasEmail && order.CustomerEmail != Order.NormalizeEmail(email)))
+        if (order is null || (hasEmail && order.CustomerEmail != Order.NormalizeEmail(email!)))
             return OrderStatusResult.Refused(NotVerifiedMessage, ToolCallOutcome.NotVerified, $"Order {number}: not verified") with
             {
                 Reference = number,
@@ -77,15 +77,17 @@ public sealed class OrderTools(AppDbContext db)
             && t.Outcome == ToolCallOutcome.Succeeded && t.Reference == number, cancellationToken);
 
     // The playground is the business itself (signed in), so no limit there. A customer chat without a conversation id
-    // shouldn't happen (it's set before tools run); if it does, fail closed.
-    private async Task<bool> IsBlockedAsync(ToolContext context, CancellationToken cancellationToken)
+    // shouldn't happen (it's set before tools run); if it does, fail closed. Wrong details given to the refund tool (10.3)
+    // count too: it checks the same proof.
+    public async Task<bool> IsBlockedAsync(ToolContext context, CancellationToken cancellationToken)
     {
         if (context.Channel == ToolChannel.Playground)
             return false;
         if (context.ConversationId is not { } conversationId)
             return true;
         var failures = await db.ToolCalls.CountAsync(t => t.ConversationId == conversationId
-            && t.ToolName == ToolNames.CheckOrderStatus && t.Outcome == ToolCallOutcome.NotVerified, cancellationToken);
+            && (t.ToolName == ToolNames.CheckOrderStatus || t.ToolName == ToolNames.RequestRefund)
+            && t.Outcome == ToolCallOutcome.NotVerified, cancellationToken);
         return failures >= MaxFailedVerifications;
     }
 

@@ -12,6 +12,13 @@ public sealed class ToolContext(Guid assistantId, ToolChannel channel)
     // The customer conversation, once it exists. Set by the public chat when the conversation is saved, which happens
     // when the model's first output arrives, before any tool runs. Null in the playground.
     public Guid? ConversationId { get; set; }
+
+    // Set ONLY by the job that resumes a paused agent after a person approved a refund (10.3): the refund tool acts on
+    // this approval and nothing else. Always null during a chat, whatever the model or the customer says.
+    public Guid? ApprovedRefundId { get; init; }
+
+    // Set when this answer ended by pausing for a person (10.3), so the chat can tell the customer to expect an update.
+    public bool AwaitingApproval { get; set; }
 }
 
 // Where the chat happens: the business testing its assistant, or a real customer.
@@ -22,6 +29,7 @@ public static class ToolNames
     public const string SearchProducts = "search_products";
     public const string CheckOrderStatus = "check_order_status";
     public const string CreateSupportTicket = "create_support_ticket";
+    public const string RequestRefund = "request_refund";
 }
 
 // What the PEOPLE see while a tool runs ("Checking the order…" in the chat, labels on the conversation page): plain
@@ -33,6 +41,7 @@ public static class ToolLabels
         ToolNames.SearchProducts => "Looking up products",
         ToolNames.CheckOrderStatus => "Checking the order",
         ToolNames.CreateSupportTicket => "Creating a support ticket",
+        ToolNames.RequestRefund => "Requesting a refund",
         _ => "Looking something up",
     };
 }

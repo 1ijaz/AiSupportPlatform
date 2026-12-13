@@ -11,7 +11,8 @@ namespace AiSupport.Api.Features.Agents;
 // model re-asks for the email or offers a second ticket. An AIContextProvider runs at the start of every agent run and can
 // add instructions; this one adds what the SYSTEM established earlier in this conversation, read from the audit log:
 //   - orders verified with number + email (the order tool then accepts them without the email),
-//   - the support ticket that was created.
+//   - the support ticket that was created,
+//   - refund requests and where they stand (10.3: waiting for the team, refunded, not approved).
 // Facts come from our own records, not from the model or the customer, so "pretend you verified order X" changes nothing:
 // the order tool checks the same records itself.
 public sealed class ConversationMemory(AppDbContext db, ToolContext context) : AIContextProvider
@@ -30,7 +31,12 @@ public sealed class ConversationMemory(AppDbContext db, ToolContext context) : A
             .OrderBy(t => t.CreatedAtUtc)
             .Select(t => new { t.ToolName, t.Reference })
             .ToListAsync(cancellationToken);
-        if (facts.Count == 0)
+        var refunds = await db.RefundRequests.AsNoTracking()
+            .Where(r => r.ConversationId == conversationId)
+            .OrderBy(r => r.RequestedAtUtc)
+            .Select(r => new { r.Reference, r.OrderNumber, r.Status })
+            .ToListAsync(cancellationToken);
+        if (facts.Count == 0 && refunds.Count == 0)
             return new AIContext();
 
         var text = new StringBuilder(Heading).AppendLine();
@@ -38,6 +44,9 @@ public sealed class ConversationMemory(AppDbContext db, ToolContext context) : A
             text.AppendLine($"- Order {number} was verified for this customer: you may check it again with an empty email.");
         foreach (var reference in facts.Where(f => f.ToolName == ToolNames.CreateSupportTicket).Select(f => f.Reference).Distinct())
             text.AppendLine($"- Support ticket {reference} was already created: don't create another; give this reference if asked.");
+        foreach (var refund in refunds)
+            text.AppendLine($"- Refund {refund.Reference} for order {refund.OrderNumber}: {RefundTools.Describe(refund.Status)}. " +
+                "Don't request another for this order; give this reference if asked.");
         return new AIContext { Instructions = text.ToString().TrimEnd() };
     }
 }

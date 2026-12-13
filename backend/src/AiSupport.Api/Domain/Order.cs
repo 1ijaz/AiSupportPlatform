@@ -24,6 +24,7 @@ public sealed class Order : ITenantOwned
     public DateTimeOffset PlacedAtUtc { get; private set; }
     public DateTimeOffset? ShippedAtUtc { get; private set; }
     public DateTimeOffset? DeliveredAtUtc { get; private set; }
+    public DateTimeOffset? RefundedAtUtc { get; private set; }   // 10.3: set only through an APPROVED refund request
     public DateOnly? EstimatedDelivery { get; private set; }
     public string? Carrier { get; private set; }
     public string? TrackingNumber { get; private set; }
@@ -73,6 +74,17 @@ public sealed class Order : ITenantOwned
         return this;
     }
 
+    // 10.3: only a delivered order can be refunded (the item reached the customer); the rest of the policy (time window,
+    // approval) lives in RefundPolicy / RefundRequest. Throws instead of returning: reaching this otherwise is a bug.
+    public Order Refund(DateTimeOffset refundedAtUtc)
+    {
+        if (Status != OrderStatus.Delivered)
+            throw new DomainValidationException("Status", $"Only a delivered order can be refunded (this one is {Status}).");
+        Status = OrderStatus.Refunded;
+        RefundedAtUtc = refundedAtUtc;
+        return this;
+    }
+
     public Order ExpectBy(DateOnly estimatedDelivery)
     {
         EstimatedDelivery = estimatedDelivery;
@@ -85,6 +97,6 @@ public sealed class Order : ITenantOwned
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 }
 
-public enum OrderStatus { Processing, Shipped, Delivered, Cancelled }
+public enum OrderStatus { Processing, Shipped, Delivered, Cancelled, Refunded }
 
 public sealed record OrderItem(string Sku, string Name, int Quantity, decimal UnitPrice);

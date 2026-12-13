@@ -882,6 +882,24 @@ data masked. Phase 10 builds agents on top of this tool layer.
   the prompt said "tell the outcome of EACH tool"; text written before a call ("I'll open a ticket now.") ran into the
   answer, so the stream now inserts a paragraph break.
 
+### Chunk 10.3: Human in the loop (refund approvals)
+- **Approval-required tools:** wrapping a function in `ApprovalRequiredAIFunction` makes the function-invoking client STOP
+  instead of running it: the run ends with a `ToolApprovalRequestContent`. Answering it later with
+  `request.CreateResponse(true/false, reason)` in a new run on the same session runs (or skips) the tool and lets the model
+  continue. The model never sees "approved" as something it can say itself: approvals only come from our endpoint.
+- **Pausing for hours, not milliseconds:** a person may decide tomorrow, so the agent's state can't live in memory. The
+  `AgentSession` serializes to JSON (history incl. system prompt + pending requests); it is stored with the refund request
+  and restored by a background job in another process/request. Gotcha found by the tests: stored as PostgreSQL `jsonb` it no
+  longer deserialized, because jsonb reorders keys and System.Text.Json requires `$type` first. Stored as TEXT.
+- **Don't waste a human's time:** the policy (verified customer, delivered, 30 days, one per order) runs in code BEFORE a
+  person is asked; failures are answered at once with a rejected approval, so the same run explains why.
+- **Facts fixed, wording free:** the "sent for approval" message is a template (no promise of money, the right reference);
+  after the decision the model writes the answer, but a fixed sentence is appended if it drops the reference.
+- **Deciding once:** a status check in the domain plus PostgreSQL's `xmin` row version (EF concurrency token) → 409 for the
+  second click or a concurrent admin. The resume job is not retried automatically (never refund twice).
+- **Measured (qwen3.5:2b):** the first tool description ("a person must approve every refund") made the model refuse to
+  call it; describing the tool as THE way refunds work fixed it. Small models take caveats in descriptions literally.
+
 ---
 
 ## Part E: Interview Notes
@@ -906,6 +924,10 @@ data masked. Phase 10 builds agents on top of this tool layer.
 - *"How do you give an LLM agent memory safely?"* Store facts the system established (not what the model or user claims),
   scope them (per conversation/user), inject them as context each run, and have tools re-check the same records rather
   than trusting the injected text.
+- *"How would you add human approval to an AI agent's actions?"* Mark the sensitive tool as approval-required so the agent
+  pauses instead of acting; validate the request against business rules first; persist the agent's serialized state with an
+  approval record; let an authorized person decide (once, concurrency-safe, audited); resume the agent from the stored
+  state in a background job with the decision, re-checking preconditions when the action finally runs.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes
   views shareable and bookmarkable and gives Back/Forward for free; component state only for transient UI.
 - *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and

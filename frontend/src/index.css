@@ -306,7 +306,7 @@ button.danger { color: var(--error-text); border-color: var(--error-text); backg
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; margin-top: 0.75rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 1rem; }
 .transcript { display: flex; flex-direction: column; gap: 0.6rem; }
-.filters input, .filters select {
+.filters input, .filters select, .refund-decision input {
   font: inherit;
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--border);
@@ -320,6 +320,7 @@ button.danger { color: var(--error-text); border-color: var(--error-text); backg
 /* Order status badges (Store data page) */
 .badge-order-delivered { background: var(--success-bg); color: var(--success-text); }
 .badge-order-cancelled { background: var(--error-bg); color: var(--error-text); }
+.badge-order-refunded { background: #fff4e5; color: #8a5300; }
 .badge-order-processing, .badge-order-shipped { background: var(--border); color: var(--muted); }
 
 /* Tickets page */
@@ -333,3 +334,12 @@ button.danger { color: var(--error-text); border-color: var(--error-text); backg
 .badge-outcome-succeeded { background: var(--success-bg); color: var(--success-text); }
 .badge-outcome-notverified, .badge-outcome-blocked, .badge-outcome-failed { background: var(--error-bg); color: var(--error-text); }
 .badge-outcome-invalidarguments, .badge-outcome-repeated { background: var(--border); color: var(--muted); }
+.badge-outcome-awaitingapproval { background: #fff4e5; color: #8a5300; }
+
+/* Approvals (10.3) */
+.refund-decision { display: flex; flex-direction: column; gap: 0.4rem; min-width: 16rem; }
+.refund-actions { display: flex; gap: 0.5rem; }
+.badge-refund-refunded { background: var(--success-bg); color: var(--success-text); }
+.badge-refund-rejected, .badge-refund-failed { background: var(--error-bg); color: var(--error-text); }
+.badge-refund-approved, .badge-refund-pending { background: #fff4e5; color: #8a5300; }
+.awaiting-team { font-size: 0.85rem; color: var(--muted); text-align: center; margin: 0.5rem 0; }

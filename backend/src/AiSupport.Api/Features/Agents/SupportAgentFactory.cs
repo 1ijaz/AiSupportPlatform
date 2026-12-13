@@ -27,7 +27,8 @@ public sealed class SupportAgentFactory(
     // ticket). A model stuck calling tools is cut off.
     public const int MaxToolRounds = 4;
 
-    public ChatClientAgent Create(PreparedChat chat)
+    // memory: false for the job that resumes a paused run (10.3): it continues a stored session, nothing to add.
+    public ChatClientAgent Create(PreparedChat chat, bool memory = true)
     {
         var options = AiServiceRegistration.CreateChatOptions(aiOptions.Value);
         if (chat.Tools.Count > 0)
@@ -42,7 +43,7 @@ public sealed class SupportAgentFactory(
             Description = "Customer support agent",
             ChatOptions = options,
             // Memory only where there's a conversation to remember (customer chat); the playground is stateless.
-            AIContextProviders = chat.ToolContext.Channel == ToolChannel.CustomerChat && chat.Tools.Count > 0
+            AIContextProviders = memory && chat.ToolContext.Channel == ToolChannel.CustomerChat && chat.Tools.Count > 0
                 ? [new ConversationMemory(db, chat.ToolContext)]
                 : null,
         }, loggerFactory, services);

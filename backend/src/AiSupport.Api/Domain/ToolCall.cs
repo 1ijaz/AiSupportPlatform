@@ -56,4 +56,5 @@ public enum ToolCallOutcome
     InvalidArguments,   // the model called it without the required information
     Repeated,           // the same call again in one request: not run (see AssistantChatService)
     Failed,             // the tool threw
+    AwaitingApproval,   // a sensitive action (a refund, 10.3) was requested and now waits for a person's decision
 }

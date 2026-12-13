@@ -95,3 +95,40 @@ public sealed class SupportTicketConfiguration : IEntityTypeConfiguration<Suppor
         builder.HasIndex(t => new { t.BusinessId, t.Status, t.CreatedAtUtc });
     }
 }
+
+public sealed class RefundRequestConfiguration : IEntityTypeConfiguration<RefundRequest>
+{
+    public void Configure(EntityTypeBuilder<RefundRequest> builder)
+    {
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
+        builder.HasOne<Business>().WithMany().HasForeignKey(r => r.BusinessId).OnDelete(DeleteBehavior.Restrict);
+        // Like tickets: a refund decision is the business's record and outlives the assistant and the conversation.
+        builder.HasOne<Assistant>().WithMany().HasForeignKey(r => r.AssistantId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<Conversation>().WithMany().HasForeignKey(r => r.ConversationId).OnDelete(DeleteBehavior.SetNull);
+
+        builder.Property(r => r.Reference).IsRequired().HasMaxLength(RefundRequest.ReferenceLength);
+        builder.Property(r => r.OrderNumber).IsRequired().HasMaxLength(Order.OrderNumberMaxLength);
+        builder.Property(r => r.Amount).HasPrecision(10, 2);
+        builder.Property(r => r.Currency).IsRequired().HasMaxLength(3).IsFixedLength();
+        builder.Property(r => r.Reason).IsRequired().HasMaxLength(RefundRequest.ReasonMaxLength);
+        builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(r => r.DecidedBy).HasMaxLength(RefundRequest.DecidedByMaxLength);
+        builder.Property(r => r.DecisionNote).HasMaxLength(RefundRequest.NoteMaxLength);
+        builder.Property(r => r.ResultNote).HasMaxLength(RefundRequest.NoteMaxLength);
+        // TEXT, not jsonb: jsonb re-orders object keys, and System.Text.Json needs a polymorphic object's "$type" key
+        // FIRST, so a session stored as jsonb no longer deserializes (found by the 10.3 tests). Stored exactly as written.
+        builder.Property(r => r.AgentSession).HasColumnType("text");
+        builder.Property(r => r.PendingApprovals).HasColumnType("text");
+        builder.Ignore(r => r.IsResumed);
+        // Two people deciding at the same moment: PostgreSQL's xmin (row version) makes the second save fail → 409.
+        builder.Property<uint>("Version").IsRowVersion();
+
+        builder.HasIndex(r => new { r.BusinessId, r.Reference }).IsUnique();
+        // At most ONE open-or-done refund per order, enforced by the database as well (two chats racing can't both win).
+        builder.HasIndex(r => new { r.BusinessId, r.OrderNumber }).IsUnique()
+            .HasFilter("status IN ('Pending', 'Approved', 'Refunded')");
+        builder.HasIndex(r => new { r.BusinessId, r.Status, r.RequestedAtUtc });
+        builder.HasIndex(r => r.ConversationId);
+    }
+}

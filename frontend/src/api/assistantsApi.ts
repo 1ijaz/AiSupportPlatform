@@ -15,6 +15,7 @@ export interface AssistantRequest {
   systemInstructions: string
   isActive: boolean
   canCreateTickets: boolean
+  canRequestRefunds: boolean
 }
 
 export interface AssistantSummary {
@@ -29,6 +30,7 @@ export interface Assistant extends AssistantSummary {
   welcomeMessage: string
   systemInstructions: string
   canCreateTickets: boolean
+  canRequestRefunds: boolean
   publicKey: string
   createdAtUtc: string
 }

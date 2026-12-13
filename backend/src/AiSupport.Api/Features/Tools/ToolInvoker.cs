@@ -72,18 +72,22 @@ public sealed class ToolInvoker(AppDbContext db, ILogger<ToolInvoker> logger)
         };
     }
 
-    private async Task RecordAsync(ToolContext context, string name, AIFunctionArguments arguments, ToolCallOutcome outcome,
-        string? summary, long durationMs, string? reference = null)
+    // Public for calls that never reach a function: refund requests stopped for approval, or answered by policy (10.3).
+    public async Task RecordAsync(ToolContext context, string name, IEnumerable<KeyValuePair<string, object?>> arguments,
+        ToolCallOutcome outcome, string? summary, long durationMs, string? reference = null)
     {
+        var entry = new ToolCall(context.AssistantId, context.ConversationId, context.Channel.ToString(), name,
+            MaskArguments(arguments), outcome, summary, (int)Math.Min(durationMs, int.MaxValue), reference);
         try
         {
-            db.ToolCalls.Add(new ToolCall(context.AssistantId, context.ConversationId, context.Channel.ToString(), name,
-                MaskArguments(arguments), outcome, summary, (int)Math.Min(durationMs, int.MaxValue), reference));
+            db.ToolCalls.Add(entry);
             // Not cancellable: if the customer pressed Stop, what the tool did must still be on record.
             await db.SaveChangesAsync(CancellationToken.None);
         }
         catch (Exception ex)
         {
+            // Stop tracking the failed row, or every later SaveChanges of this request would try (and fail) again.
+            db.Entry(entry).State = Microsoft.EntityFrameworkCore.EntityState.Detached;
             // Losing an audit entry must not break the customer's answer; it's logged loudly instead.
             logger.LogError(ex, "Could not write the audit entry for tool {Tool}", name);
         }

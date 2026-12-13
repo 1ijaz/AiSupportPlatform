@@ -20,7 +20,7 @@ public interface IAssistantToolbox
 }
 
 public sealed class AssistantToolbox(AppDbContext db, ProductTools products, OrderTools orders,
-    TicketTools tickets) : IAssistantToolbox
+    TicketTools tickets, RefundTools refunds) : IAssistantToolbox
 {
     public async Task<IReadOnlyList<AITool>> CreateToolsAsync(ToolContext context, CancellationToken cancellationToken)
     {
@@ -46,6 +46,19 @@ public sealed class AssistantToolbox(AppDbContext db, ProductTools products, Ord
                  [Description(TicketTools.ProblemDescription)] string description,
                  CancellationToken ct) => tickets.CreateAsync(context, customerName, email, subject, description, ct),
                 Options(ToolNames.CreateSupportTicket, TicketTools.Description)));
+
+        // MONEY (10.3): customer chats only (refunds belong to a verified customer's order), only if switched on, and
+        // wrapped in ApprovalRequiredAIFunction: the agent pauses for a person instead of running it. The job that resumes
+        // an approved refund gets it even if the switch was turned off since: the approval was given while it was on.
+        if (context.Channel == ToolChannel.CustomerChat && await db.Orders.AnyAsync(cancellationToken)
+            && (context.ApprovedRefundId is not null
+                || await db.Assistants.AnyAsync(a => a.Id == context.AssistantId && a.CanRequestRefunds, cancellationToken)))
+            tools.Add(new ApprovalRequiredAIFunction(AIFunctionFactory.Create(
+                ([Description(RefundTools.OrderNumberDescription)] string orderNumber,
+                 [Description(RefundTools.EmailDescription)] string email,
+                 [Description(RefundTools.ReasonDescription)] string reason,
+                 CancellationToken ct) => refunds.ExecuteAsync(context, orderNumber, ct),
+                Options(ToolNames.RequestRefund, RefundTools.Description))));
 
         return tools;
     }
