@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-13 · **Last completed chunk:** 12.2 · **Next chunk:** 12.3 (Phase 12 approved as a whole: do all chunks, commit each)
+**Last updated:** 2026-12-13 · **Last completed chunk:** 12.3 · **Status:** all 12 phases of the roadmap are complete
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -44,12 +44,13 @@ Chunk 11.1: analytics API (`GET /api/analytics/overview`).
 Chunk 11.2: dashboard UI on the home page (`features/dashboard/`).
 Chunk 12.1: security integration tests (`tests/AiSupport.IntegrationTests/Security/`).
 Chunk 12.2: security pass (`Common/Security/`, `docs/SECURITY.md`).
+Chunk 12.3: `scripts/dev.ps1` (one-command dev startup) and the final documentation pass.
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 `83729e8`, 10.2 `861adc1`, 10.3 `807d29c`. Phase 11: 11.1 `ca5cb7b`, 11.2 `f4a9fcf`. Phase 12: 12.1 `95c4b60`, 12.2 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 `83729e8`, 10.2 `861adc1`, 10.3 `807d29c`. Phase 11: 11.1 `ca5cb7b`, 11.2 `f4a9fcf`. Phase 12: 12.1 `95c4b60`, 12.2 `a7814c3`, 12.3 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -59,6 +60,7 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.
 | `Common/Configuration/` | `CorsSettings`, `QdrantSettings`, `JwtSettings` (options pattern, validated on start) |
 | `Common/Health/` | `PostgresHealthCheck`, `QdrantHealthCheck`, JSON `HealthResponseWriter`; `/health` (readiness) and `/health/live` |
 | `Common/Auth/AppClaimTypes.cs` | Custom claim name `business_id` |
+| `scripts/dev.ps1` (12.3) | Windows PowerShell 5.1 compatible, ASCII only (5.1 reads BOM-less files as ANSI). Checks: TCP 5435 (else names the `postgresql*` service to start), Qdrant `/readyz` (else `docker info` + `docker compose up -d`, waits 60 s), Ollama `/api/version` (else starts `ollama serve` hidden from PATH or `D:\Ollama\app`) and `/api/tags` against `Ai:ChatModel`/`Ai:EmbeddingModel` from appsettings.json, user-secrets keys by regex on `dotnet user-secrets list` output held in memory (never printed). Problems listed → exit 1. Then optional `-Migrate`, API (`dotnet run --launch-profile http` in a new PowerShell window, waits for 5080, prints /health status) and Vite (`npm install` if no node_modules, `npm run dev` in a new window); ports checked on 127.0.0.1 AND ::1 (Vite may listen on ::1 only); anything already listening is left alone |
 | `Common/Security/` (12.2) | `SecurityHeadersMiddleware` (registered right after `UseHttpLogging`; sets headers in `Response.OnStarting` so error responses get them too; `/scalar` and `/hangfire` skip CSP/framing because they're HTML tools). `RateLimitPartitions.UserOrIp` ("user:{sub}" when authenticated, else "ip:{address}") used by the global limiter and the `playground` policy (`PlaygroundController.RateLimitPolicy`); config `RateLimiting:RequestsPerMinute` (300) and `PlaygroundRequestsPerMinute` (20). `Common/Errors/BadRequestExceptionHandler` (first handler): Kestrel's `BadHttpRequestException` → its own status (413 for a body over `MaxRequestBodySize` = 1 MB, set with `ConfigureKestrel`). CORS policy: `WithMethods(GET, POST, PUT, DELETE)`, `WithHeaders(Authorization, Content-Type, Accept, X-Conversation-Token)`, preflight cached 10 min. `docs/SECURITY.md` = the review |
 | `Common/Tenancy/` | `ITenantContext` + `TenantContext` (from JWT; null when missing/invalid; `RunAs(businessId)` for background jobs, refuses tenant switches; registered scoped as itself + as `ITenantContext`); `ITenantOwned` marker; `TenantViolationException` |
 | `Common/Storage/` | `IFileStorage` + `LocalFileStorage` (`Storage:RootPath`; keys `{businessId:N}/{documentId:N}.ext`, regex allow-list + root check; temp-file-then-rename writes; readers use `FileShare.Delete`; delete tolerates missing file/folder) |
@@ -235,6 +237,9 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunk 12.3 / Phase 12 end: `dotnet test` 353/353. `dev.ps1 -CheckOnly` all OK, exit 0, no secret values in the output;
+`dev.ps1 -NoBrowser` started the API in its own window (/health Healthy) and left the already-running Vite alone. Browser
+E2E against that API with the real model: 41/41 (refunds 13, tools 14, dashboard 14). Test data cleaned up afterwards.
 Chunk 12.2: `dotnet test` 353/353; `dotnet list package --vulnerable --include-transitive` none, `npm audit` 0. Against the
 running API: 5 headers present; 2 MB body → 413 (it was a 500 before `BadRequestExceptionHandler`); 12 logins → 401×9 then
 429; 310 × `/health/live` → 429 after 300.
@@ -338,10 +343,14 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 12.3 (final documentation & one-command dev startup)
-A script that checks PostgreSQL, Qdrant (Docker) and Ollama, then starts the API and the Vite dev server; final pass
-over README and docs. Then the phase-end checks (full tests, browser E2E, cleanup) and the final summary: Phase 12 is
-the last phase of the roadmap.
+## Exact next task: none (roadmap complete)
+All 12 phases are done. Ideas if the project continues, roughly by value:
+- Auth: HttpOnly-cookie sessions or refresh tokens; roles inside a business (e.g. only owners approve refunds).
+- An embeddable chat widget (script tag) for business websites, using the existing CORS settings.
+- Streaming tool progress and approvals into the admin UI live (SignalR) instead of polling.
+- Evaluation in CI: run `tools/evaluate-rag.mjs retrieval` on every change to prompts or chunking.
+- Deployment: containerise the API, serve the built frontend with CSP headers, distributed rate limiting
+  (see the checklist in `docs/SECURITY.md`).
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).

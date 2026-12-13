@@ -5,7 +5,20 @@ upload their own knowledge base (PDF/TXT/DOCX), and let customers chat with an a
 answers **from that business's documents** (RAG), running fully locally with no paid APIs.
 
 > **Purpose:** learning AI engineering through a real ASP.NET Core + React implementation.
-> Development happens in small, approved chunks. See [docs/PROJECT-ROADMAP.md](docs/PROJECT-ROADMAP.md).
+> Built in small, approved chunks: all 12 phases of [docs/PROJECT-ROADMAP.md](docs/PROJECT-ROADMAP.md) are complete.
+
+## What it does
+
+- **Businesses** register, create assistants (name, welcome message, instructions) and test them in a playground.
+- **Knowledge base:** upload TXT/PDF/DOCX; a background job extracts, chunks and embeds the text into Qdrant.
+- **Customer chat** on a public link: answers grounded in the business's documents (RAG) with numbered citations,
+  streamed token by token; "I don't have that information" when the documents don't say.
+- **Tools:** the assistant looks up products and orders (order number + email), creates support tickets and requests
+  refunds, which wait for a person's approval before the paused agent resumes (Microsoft Agent Framework).
+- **Conversations, tickets and approvals** pages for the team, and a **dashboard** with the period's activity.
+- **Multi-tenant and secured:** every business sees only its own data (enforced in the database layer and tested
+  route by route); see [docs/SECURITY.md](docs/SECURITY.md).
+- **Fully local:** Ollama runs the models on the CPU; no paid APIs.
 
 ## Technology Stack
 
@@ -21,7 +34,7 @@ answers **from that business's documents** (RAG), running fully locally with no 
 | Auth | ASP.NET Core Identity + JWT |
 | Background jobs | Hangfire (PostgreSQL storage) |
 
-## Repository Layout (target)
+## Repository Layout
 
 ```
 AiSupportPlatform/
@@ -30,8 +43,11 @@ AiSupportPlatform/
 │   └── tests/                 # AiSupport.UnitTests + AiSupport.IntegrationTests (xUnit v3)
 ├── frontend/                  # React + Vite app
 ├── infra/postgres/            # one-time database setup script
+├── scripts/dev.ps1            # one-command dev startup (checks everything, starts API + frontend)
+├── samples/                   # sample knowledge base (a fictional shoe shop) + evaluation questions
+├── tools/                     # RAG evaluation, model benchmark, sample-document generator
 ├── docker-compose.yml         # Qdrant only
-└── docs/                      # Roadmap, architecture, learning notes, handoff
+└── docs/                      # Roadmap, architecture, security, learning notes, handoff
 ```
 
 ## Prerequisites
@@ -44,6 +60,21 @@ AiSupportPlatform/
 | PostgreSQL | ✅ 18 running as a Windows service (`psql` not on PATH) |
 | Docker Desktop | ✅ 27.5.1 + Compose v2 (needed for Qdrant) |
 | Ollama | ✅ 0.40.19, installed to `D:\Ollama\app`, models in `D:\Ollama\models` (CPU inference) |
+
+## Quick start
+
+After the one-time setup below, one command checks PostgreSQL, Docker/Qdrant, Ollama (and its two models) and the
+user-secrets, starts Qdrant and Ollama if they're down, then opens the API and the frontend in their own windows:
+
+```powershell
+cd D:\Projects\AiSupportPlatform
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1             # then open http://localhost:5173
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -CheckOnly  # only check; start nothing
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -Migrate    # apply new EF Core migrations first
+```
+
+`-NoFrontend` starts only the API, `-NoBrowser` skips opening the browser. Anything already running is left alone.
+Stop the API or frontend by closing its window; `docker compose stop` stops Qdrant. Secret values are never printed.
 
 ## Installation & Running
 
@@ -243,3 +274,14 @@ The **dashboard** on the home page shows them: a period filter (last 7/30/90 day
 the change against the previous period, a "needs attention" row linking to the work, a day-by-day activity chart
 (hover or arrow keys for each day, or a table view), how replies ended, conversations per assistant, tool usage and the
 knowledge base. Charts are hand-made SVG/CSS (no chart library), in light and dark mode.
+
+## Documentation
+
+| Document | What's in it |
+|---|---|
+| [docs/PROJECT-ROADMAP.md](docs/PROJECT-ROADMAP.md) | The 12 phases and every chunk, with the log of what each commit did |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the backend and frontend are organised, the data model, AI pipeline, design decisions |
+| [docs/SECURITY.md](docs/SECURITY.md) | Threat model, protections and their tests, accepted risks, deployment checklist |
+| [docs/LEARNING-NOTES.md](docs/LEARNING-NOTES.md) | What each chunk teaches (AI engineering, ASP.NET Core, React) and interview notes |
+| [docs/DEVELOPMENT-HANDOFF.md](docs/DEVELOPMENT-HANDOFF.md) | Detailed state for whoever continues: files, tests, verification, known issues |
+| [samples/README.md](samples/README.md) | The sample knowledge base and the RAG evaluation |

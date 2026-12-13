@@ -951,6 +951,17 @@ data masked. Phase 10 builds agents on top of this tool layer.
 - **Write down the accepted risks** (token in localStorage, per-process limits, proxies) and a deployment checklist:
   a review is only useful if the next person knows what it did NOT cover.
 
+### Chunk 12.3: Final documentation & one-command startup
+- **A startup script is documentation that runs:** it encodes the order (database, vector store, model runtime,
+  secrets, API, frontend), checks each with a cheap probe (TCP connect, `/readyz`, `/api/version`) and says exactly
+  what to fix, instead of the API failing later with a stack trace.
+- **Idempotent and polite:** anything already running is left alone, so it's safe to run twice; it starts only what is
+  safe to start without admin rights, and names the command for the rest.
+- **Secrets stay secret even in tooling:** checking that a secret exists must not print its value.
+- **Windows PowerShell 5.1 quirks:** no `&&`, BOM-less scripts are read as ANSI (keep them ASCII), and `localhost` may be
+  IPv6-only for Node servers.
+- **The README is for the next person:** what it does, how to start it, where the deeper docs are.
+
 ---
 
 ## Part E: Interview Notes

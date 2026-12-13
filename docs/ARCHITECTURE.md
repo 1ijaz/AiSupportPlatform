@@ -59,6 +59,9 @@ Repositories are **not** wrapped around EF Core (DbContext already is a unit of 
 
 ## 3. Frontend Structure
 
+(Repository root, for orientation: `backend/`, `frontend/`, `infra/postgres/` one-time DB setup, `scripts/dev.ps1`
+one-command dev startup, `samples/` + `tools/` for RAG evaluation, `docker-compose.yml` for Qdrant, `docs/`.)
+
 ```
 frontend/src/
 ├── api/          # ✅ httpClient.ts (the ONLY fetch caller) + one typed module per backend area (systemApi.ts, ...)
