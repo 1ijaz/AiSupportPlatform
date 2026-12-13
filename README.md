@@ -198,3 +198,8 @@ localStorage), so reloading the page shows it again and continues it; **New conv
 The business reads them under **Conversations** (filter by assistant, status or text; open one to see the transcript, how
 each answer ended and the excerpts it used with scores; Mark resolved / Escalate / Reopen / Delete), backed by `/api/conversations` (list with `assistantId`, `status`, `q`, `page`, `pageSize` filters;
 transcript; `PUT /api/conversations/{id}/status` Open / Resolved / Escalated; `DELETE`).
+
+**Store data & tools (Phase 9):** **Store data** holds live data the assistant looks up with *tools* while it chats
+(function calling): products with prices and availability. **Load sample data** adds a small catalog matching the sample
+knowledge base. Then ask the playground or the customer chat "How much are the Trail Runner 2 shoes?". Customers see
+availability (in stock / low stock / out of stock), never the exact stock count.

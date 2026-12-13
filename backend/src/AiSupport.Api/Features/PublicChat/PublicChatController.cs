@@ -5,6 +5,7 @@ using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
 using AiSupport.Api.Features.Chat;
 using AiSupport.Api.Features.Conversations;
+using AiSupport.Api.Features.Tools;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -113,7 +114,7 @@ public sealed class PublicChatController(
 
         try
         {
-            var prepared = await chat.BuildConversationAsync(assistant.Id, history, cancellationToken);
+            var prepared = await chat.BuildConversationAsync(assistant.Id, history, ToolChannel.CustomerChat, cancellationToken);
             if (prepared is null)
                 return TypedResults.NotFound();   // deleted in between
 
@@ -129,6 +130,7 @@ public sealed class PublicChatController(
                     {
                         (conversation, var newToken) = await conversations.SaveCustomerMessageAsync(
                             conversation, assistant.Id, request.Message, cancellationToken);
+                        prepared.ToolContext.ConversationId = conversation.Id;   // before any tool runs
                         return new PublicChatEvent("start", ConversationId: conversation.Id, ConversationToken: newToken);
                     },
                     // However the stream ended, store what the customer saw.

@@ -761,9 +761,47 @@ Conversations are now first-class data: stored server-side (so the prompt histor
 customers through a secret token, and reviewable by the business with status tracking. The next phases build on this:
 tools (Phase 9) will act within a conversation, and escalation will be set by the AI itself.
 
+### Chunk 9.1: Function calling, the first tool
+- **What function calling is:** the model can't look anything up; it only writes text. We describe functions to it (name,
+  purpose, JSON schema of the arguments). When it decides one is needed it answers with a structured call
+  (`search_products {"query":"trail runner"}`) instead of text; OUR code runs it, appends the result to the conversation,
+  and calls the model again, which answers from the result. `FunctionInvokingChatClient` (Microsoft.Extensions.AI) runs that
+  loop around any `IChatClient`; `AIFunctionFactory.Create(method, name, description)` builds the schema from the C# method
+  (`[Description]` on parameters; `CancellationToken` is filled in, not shown to the model).
+- **Tools vs RAG:** documents (RAG) suit text that changes rarely (policies); tools suit LIVE data (price, stock, orders) and
+  actions. Both put facts in front of the model; tools fetch them on demand with exact queries.
+- **Who decides what:** the model chooses only the arguments. Business, assistant and conversation are fixed by the server
+  (`ToolContext`, tenant filter), and the tool decides what the model may see (availability, not the stock count; at most 5
+  products). That's the security boundary: treat tool arguments like user input, because they effectively are.
+- **Per request:** tools are closures over scoped services (this request's DbContext, so the tenant filter applies), and
+  the function-invoking client is created per request around the shared client, only when there are tools. Only useful
+  tools are offered (no products → no product tool): every tool description is prompt text the model reads every time.
+- **Measured with qwen3.5:2b** (Ollama streams tool calls; first try with a raw `curl` to Ollama):
+  - Tool answers take ~16–25 s (two model calls) vs ~10 s without a tool.
+  - First run: "Do you sell hiking boots?" was answered from imagination ("a great selection…"). "Running socks" looped:
+    "Let me check…", same search, same text, three times, all streamed to the customer.
+  - Fixes:
+    - Prompt: "call the tool FIRST for whether a product is sold, its price, sizes or availability", and "don't write
+      text when calling a tool".
+    - The tool description mentions "whether the store sells something".
+    - Every result ends with "Answer the customer from these results".
+    - A **repeated-call guard** in `FunctionInvoker`: the same call twice in one request returns "you already have this"
+      instead of running again.
+    - The round limit (3, including the final round in which tools are withdrawn).
+  - After: 5 of 6 product questions used the tool correctly, with no loops. "Skateboards" skipped the tool but answered
+    safely ("I don't have that information").
+- **Tests without a real model:** the fake model calls a tool when a message contains `[tool:NAME {args}]` and the tool was
+  offered, so the REAL `FunctionInvokingChatClient` loop runs in integration tests (offered tools, results the model saw,
+  the repeat guard, the public chat).
+
 ---
 
 ## Part E: Interview Notes
+- *"How does LLM function calling work, and who executes the function?"* The application sends tool definitions (JSON
+  schemas); the model returns a call request with arguments; the APPLICATION validates and executes it and sends the result
+  back; the model then writes the answer. The model never executes anything, so authorization lives in the tool code.
+- *"How do you keep tools safe in a multi-tenant app?"* Bind tenant/user/conversation server-side (never as model arguments),
+  validate arguments like user input, return only what the end user may see, cap result sizes and rounds, and log calls.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes
   views shareable and bookmarkable and gives Back/Forward for free; component state only for transient UI.
 - *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and

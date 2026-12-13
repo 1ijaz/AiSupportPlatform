@@ -1,3 +1,4 @@
+using AiSupport.Api.Features.Tools;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AiSupport.Api.Features.Chat;
@@ -19,7 +20,7 @@ public sealed class PlaygroundController(IAssistantChatService chat) : Controlle
     public async Task<ActionResult<PlaygroundChatResponse>> Chat(
         Guid assistantId, PlaygroundChatRequest request, CancellationToken cancellationToken)
     {
-        var prepared = await chat.BuildConversationAsync(assistantId, request.Messages, cancellationToken);
+        var prepared = await chat.BuildConversationAsync(assistantId, request.Messages, ToolChannel.Playground, cancellationToken);
         if (prepared is null)
             return NotFound();
 
@@ -41,7 +42,7 @@ public sealed class PlaygroundController(IAssistantChatService chat) : Controlle
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IResult> ChatStream(Guid assistantId, PlaygroundChatRequest request, CancellationToken cancellationToken)
     {
-        var prepared = await chat.BuildConversationAsync(assistantId, request.Messages, cancellationToken);
+        var prepared = await chat.BuildConversationAsync(assistantId, request.Messages, ToolChannel.Playground, cancellationToken);
         if (prepared is null)
             return TypedResults.NotFound();
 

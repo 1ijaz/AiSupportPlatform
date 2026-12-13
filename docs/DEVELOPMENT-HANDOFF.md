@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-12 · **Last completed chunk:** 8.3 (Phase 8 done) · **Next chunk:** 9.1 (awaiting approval)
+**Last updated:** 2026-12-12 · **Last completed chunk:** 9.1 · **Next chunk:** 9.2 (Phase 9 approved as a whole: do all chunks, commit each)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -33,12 +33,13 @@ Chunk 8.1: customer conversations are STORED (`Conversation` + `ConversationMess
 and the prompt history (last 10) comes from the database; anonymous ownership via a secret access token (hash stored).
 Chunk 8.2: `/api/conversations` for the business: list (filters, paging), transcript, status, delete. Chunk 8.3: the
 admin **Conversations** pages.
+Chunk 9.1: AI function calling: `search_products` tool over the business's `Product` catalog (Store data page, sample data).
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -65,10 +66,13 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.
 | `Features/Businesses/` | `GET/PUT /api/business` (own business via filter; no id in URL) |
 | `Features/Assistants/` | `/api/assistants` list/get/create (201 + Location)/update (PUT)/delete (204, `ExecuteDeleteAsync`); other tenants' ids → 404 |
 | `Features/PublicChat/PublicChatController.cs` | `[AllowAnonymous]` `api/public/assistants/{publicKey}`: GET → `PublicAssistantResponse(Name, WelcomeMessage, BusinessName)`; POST `chat/stream` (`[EnableRateLimiting("public-chat")]`, `PublicChatRequest` same limits) `PublicChatRequest(Message, ConversationId?, ConversationToken?)` → SSE `PublicChatEvent` (start with `conversationId` + `conversationToken` (new conversations only) / delta / done with only CITED files `PublicChatSource(FileName, Numbers)` / error with `UnavailableMessage`); 503 ProblemDetails without internal details; wrong conversation/token → 404; full or racing → 409. `GET conversations/{id}` + header `X-Conversation-Token` → transcript `PublicConversationResponse`. History: `HistoryMessages` = 10 from the store. `Started` hook saves the customer message, `Completed` saves the reply (outcome + cited `MessageSource`s, `CancellationToken.None`). `FindActiveAsync`: key format check → `IgnoreQueryFilters(["Tenant"])` active-only lookup → `TenantContext.RunAs` |
-| `AI/Prompts/SystemPromptBuilder.cs` | Identity → `<business_instructions>` → optional knowledge (`<sources>` with numbered `<source id document>` blocks + reminder, or "nothing matched") → platform rules (grounding, `DontKnowAnswer`, ignore instructions in sources, never reveal). `Neutralize` stops text closing its block; `PromptSource` record |
+| `AI/Prompts/SystemPromptBuilder.cs` | Identity → `<business_instructions>` → optional knowledge (`<sources>` with numbered `<source id document>` blocks + reminder, or "nothing matched") → optional tool guidance (`hasTools`) → platform rules (grounding, `DontKnowAnswer`, ignore instructions in sources, never reveal). `Neutralize` stops text closing its block; `PromptSource` record |
 | `Features/Conversations/ConversationStore.cs` | `IConversationStore` (scoped): `FindForCustomerAsync` (assistant + id + token, else null), `RecentHistoryAsync` (last N, oldest first, Failed/empty excluded), `SaveCustomerMessageAsync` (starts the conversation if needed, returns the new token), `SaveAssistantMessageAsync`, `MessagesAsync`; unique violation → `ConversationBusyException` (409) |
 | `Features/Conversations/` (admin) | `ConversationsController` `/api/conversations`: GET list (`ConversationListQuery`: assistantId, status, q ≤ 100 (ILIKE on preview, `%`/`_` escaped), page ≥ 1, pageSize 1–100 default 20) → `PagedResponse<ConversationSummaryResponse>` (last activity desc, then id desc); GET `{id}` → `ConversationDetailResponse` (messages with role, outcome, full `MessageSource`s); PUT `{id}/status` `ChangeStatusRequest` → summary; DELETE `{id}` → 204 (`ExecuteDeleteAsync`, messages cascade). `ConversationService` (scoped) |
-| `Features/Chat/` | `AssistantChatService` (`BuildConversationAsync` → `PreparedChat(Messages, Sources)`: retrieval for the latest user message only when the assistant has a Ready document; system prompt + history → `IChatClient`); `ChatStreaming` (shared SSE helper: waits for the first token, `ChatEventFactory<TEvent>` decides the payloads; optional `Started` hook (before the 200, may emit a first event) and `Completed` hook (`finally`, `ChatStreamResult(Outcome Completed/Failed/Cancelled, Text)`)); `ChatSource` (number, document id, file, chunk index, score, `Cited`) in replies and the `done` event; `Citations.Find` reads `[n]` / `[n, m]` from the finished answer (only numbers that were in the prompt); `ChatSource.MarkCited`; `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
+| `Domain/Product.cs` | `ITenantOwned`; Sku ≤ 50 (unique per business), Name ≤ 200, Description ≤ 1000, Price decimal(10,2) ≥ 0 (rounded to cents), Currency 3 uppercase letters, StockQuantity ≥ 0; `Availability` (InStock / LowStock ≤ 5 / OutOfStock, not mapped). Config: `Data/Configurations/StoreConfigurations.cs`; migration `AddProducts` |
+| `Features/Store/` | `StoreController` `/api/store`: GET `products` (by name), POST `sample-data` (204; 409 if products exist), DELETE `data` (204). `SampleStoreData`: 8 fictional Stride Shoes products in USD |
+| `Features/Tools/` | `ToolContext` (AssistantId, Channel Playground/CustomerChat, settable ConversationId) + `ToolNames`; `IAssistantToolbox`/`AssistantToolbox` (scoped; creates the request's `AIFunction`s via `AIFunctionFactory.Create`; `search_products` only if the business has products); `ProductTools.SearchAsync(query)` (words ≥ 2 chars, max 8, ILIKE ANY on name/SKU/description with escaping, top 50 candidates ranked name ×2, max 5 → `ProductSearchResult(Products, Note)` with `ProductInfo(Name, Sku, Price "129.00 USD", Availability text, Description)`) |
+| `Features/Chat/` | `AssistantChatService` (`BuildConversationAsync(assistantId, turns, ToolChannel)` → `PreparedChat(Messages, Sources, Tools, ToolContext)`; with tools: a per-request `FunctionInvokingChatClient` (`MaxToolRounds` 3, `IncludeDetailedErrors` false, `FunctionInvoker` with a repeated-call guard → `RepeatedCallResult`) and `ChatOptions.Tools` + `ToolMode.Auto`; retrieval for the latest user message only when the assistant has a Ready document; system prompt + history → `IChatClient`); `ChatStreaming` (shared SSE helper: waits for the first token, `ChatEventFactory<TEvent>` decides the payloads; optional `Started` hook (before the 200, may emit a first event) and `Completed` hook (`finally`, `ChatStreamResult(Outcome Completed/Failed/Cancelled, Text)`)); `ChatSource` (number, document id, file, chunk index, score, `Cited`) in replies and the `done` event; `Citations.Find` reads `[n]` / `[n, m]` from the finished answer (only numbers that were in the prompt); `ChatSource.MarkCited`; `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
 | `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Chunking/` (`TextChunker` + `ChunkingSettings` from `Ai:Chunking`: 1,200 chars, 200 overlap, paragraph → line → sentence → word boundaries, `TextChunk(Index, StartOffset, Text)`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`: extract → chunk → embed → `IVectorStore.ReplaceDocumentAsync` → one PostgreSQL transaction (text, chunk rows, Ready) via the execution strategy; any failure removes the document's vectors and chunk rows; `AiUnavailableException` → "…Press Retry"; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
 | `Features/Diagnostics/SystemController.cs` | `GET /api/system/info`; `GET /api/system/throw` (Dev only). `[AllowAnonymous]` |
 | `AI/VectorStore/` | `IVectorStore` (upsert, search with assistant/limit/min score, delete by document/assistant, count) + `QdrantVectorStore` (scoped; business from `ITenantContext` stamped on points and in every filter; no tenant → `TenantViolationException`; gRPC Unavailable → `AiUnavailableException`); `QdrantCollectionInitializer` (singleton, lazy: collection `Qdrant:CollectionName` = `document_chunks`, size `Ai:EmbeddingDimensions`, cosine, UUID payload indexes `business_id` (is_tenant), `assistant_id`, `document_id`; size mismatch → clear error); `VectorPayload` field names. `QdrantClient` singleton (gRPC port) |
@@ -88,7 +92,7 @@ a dummy hash check (timing); register inserts business + user in ONE `SaveChange
 Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup and the public chat's assistant lookup by key
 (both justified in comments). Rate limits: `/api/auth/*` 10/min per IP, public chat messages 10/min per IP.
 
-### Tests, 264 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
+### Tests, 280 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
 - `tests/AiSupport.UnitTests` (no Docker): `Domain/BusinessTests`, `Domain/AssistantTests`, `Auth/JwtTokenServiceTests`
   (`FakeTimeProvider`), `TenantContextTests` (incl. `RunAs`), `AI/SystemPromptBuilderTests`, `AI/ErrorTranslatingChatClientTests`,
   `KnowledgeBase/TextExtractorTests` (real PDFs via PdfPig's `PdfDocumentBuilder`, real DOCX via Open XML SDK),
@@ -123,6 +127,11 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
   assistant/status/text incl. literal `%`/`_`; paging + totals; invalid parameters → 400; transcript with outcomes and full
   sources; status change + reopen by the customer + invalid values → 400; delete ends the customer's access; other tenants →
   404 for get/put/delete and empty lists; anonymous → 401; deleting the assistant cascades).
+  9.1: `FakeChatClient` simulates tool calls (`[tool:NAME {json}]`, only if offered; `[repeat]` calls twice) and records
+  `OfferedTools` / `ToolResults` per question. `Tools/ProductToolTests` (sample data once per business, 409, removal,
+  tenant-filtered list; no store data → no tools and no tool guidance; lookup through the real FunctionInvokingChatClient;
+  repeated call guarded; public chat answer from a tool; search ranking, availability texts, no stock counts, other tenant
+  sees nothing). Unit: `Domain/ProductTests`, prompt tool section.
 - Mutation checks done: breaking the read filter fails 2 tests; disabling the write guard fails 10. Phase 6: chunker paragraph
   rule, surrogate guard, overlap snap; vector tenant filter in search (4 fail) and delete (2 fail); stale-vector delete; failure
   cleanup; vector delete on document delete: each caught.
@@ -141,6 +150,7 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
 | `features/assistants/` | `AssistantsListPage` (table, badges, empty state); `AssistantEditorPage` (create/edit; keyed by id; counters, toggle, public key, confirmed delete, links "Knowledge base" + "Test in playground"); `AssistantPlaygroundPage` (`/assistants/:id/playground`: streaming chat, Stop via AbortController, per-reply stats, error bubbles); `KnowledgeBasePage` (`/assistants/:id/knowledge`: drag & drop / multi-file picker, client checks, sequential uploads, rejected-file messages, status badges Queued/Processing/Ready/Failed, polling every 2 s while in progress, Retry, Delete) |
 | `features/assistants/KnowledgeSearchPanel.tsx` | "Test search" card on the knowledge base page (shown once a document is Ready): question → ranked chunks with file, chunk number, score and text; aborts a superseded search |
 | `features/conversations/` | `ConversationsListPage` (`/conversations`: filters assistant/status/text in the URL via `useSearchParams`, page reset on filter change, table, `Pager` "1–20 of N", empty states; loading derived from the loaded result's query key); `ConversationDetailPage` (`/conversations/:id`, keyed by id: header with assistant link, times, status badge; Mark resolved / Escalate / Reopen (only valid transitions) and confirmed Delete → back to the list; transcript with outcome labels and `SourceList` part + score); `ConversationStatusBadge`. Nav link "Conversations" in `Layout`. `api/conversationsApi.ts` mirrors the contracts |
+| `features/store/StorePage.tsx` | `/store` ("Store data" in the nav): products table (price via `Intl.NumberFormat`, stock), Load sample data / confirmed Remove store data, empty state. `api/storeApi.ts` |
 | `api/documentsApi.ts` | list / upload (`FormData`, part "file") / reprocess / delete / search (+ `chunkCount`); `documentLimits`, `checkFileBeforeUpload`. `httpClient.postForm` sends FormData without forcing a Content-Type |
 | `pages/` | `HomePage` (protected), `LoginPage`, `RegisterPage`, `BusinessProfilePage`, `NotFoundPage` |
 | `routes.tsx`, `main.tsx` | Route table with guard layout routes; `AuthProvider` wraps `RouterProvider` |
@@ -164,6 +174,10 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunk 9.1: `dotnet test` 280/280; frontend build + lint clean; migration `AddProducts` applied. Real model (scratchpad
+`tools-smoke.mjs`): product questions answered from the tool in 16–25 s; after the prompt/guard fixes 5/6 used the tool (see
+LEARNING-NOTES 9.1). Browser E2E for the tool UI comes with 9.4.
+
 Chunk 8.3 / Phase 8 end: `dotnet test` 264/264; frontend build + lint clean. Browser (real model): conversations 16/16,
 customer chat 21/21 (regression, includes the playground with sources). Dev data cleaned afterwards (cleanup script now also
 counts conversations; deleting assistants cascades to them).
@@ -230,10 +244,14 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Phase 9 (awaiting approval)
-Phase 8 is complete. Next per docs/PROJECT-ROADMAP.md: Phase 9, AI function calling (start with 9.1). Re-read the roadmap's
-Phase 9 section, propose the chunk plan, and wait for the user's go-ahead. Browser E2E scripts live in the session scratchpad
-and can be lost when it is cleaned (it happened once in 8.1); `playwright-core` is installed there with `npm install --no-save`.
+## Exact next task: Chunk 9.2 (Phase 9 approved)
+9.2: sample `Order` data (order number, customer email, status, items as jsonb, carrier/tracking, ETA) loaded with the
+products; `check_order_status(order_number, email)` returns customer-safe fields only when BOTH match (same answer for "no
+such order" and "wrong email"); a `ToolCall` audit table (conversation, tool, masked arguments, outcome, duration) written from
+the `FunctionInvoker` hook, used to stop after 3 failed verifications per conversation. 9.3: `SupportTicket` +
+`create_support_ticket` (validated write; escalates the conversation; one per conversation) + tickets page. 9.4: tool-use
+events in the stream → indicators in customer chat, playground and conversation detail; audit view. Then phase-end E2E,
+cleanup (the cleanup script must also delete products/orders/tickets/tool calls before businesses), summary.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
@@ -258,6 +276,10 @@ and can be lost when it is cleaned (it happened once in 8.1); `playwright-core` 
   model sometimes writes "[1]" anyway (ignored, since no such source exists).
 - Browser tests: typing within ~100 ms of opening a chat page in the Vite dev server could get lost (not reproduced
   manually; the suite waits for the page to settle). Enter now reads the textarea's own value.
+- Tools (9.1): tool answers need two model calls (~16–25 s). qwen3.5:2b sometimes answers product questions without calling
+  the tool (safely, after the prompt fix), may write Markdown (**bold**) despite the rule, and may write a stray "[1]".
+  Text the model writes BEFORE a tool call in the same round is streamed to the customer (the prompt asks it not to).
+  Tool calls and results aren't stored with the conversation; the next turn sees only the final answer text.
 - Retrieval uses only the latest message: follow-ups like "and for express?" retrieve poorly (query rewriting would fix it).
 - RAG answers take ~23 s on this CPU (TopK 4; TopK 2 ≈ 14 s with slightly lower accuracy, see LEARNING-NOTES 7.5).
 - Retrieval: MinScore (0.5) can't tell "answer not in the documents" from "same topic" (measured in 7.1); the prompt must
