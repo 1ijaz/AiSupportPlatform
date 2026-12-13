@@ -867,6 +867,21 @@ data masked. Phase 10 builds agents on top of this tool layer.
   builds; 1.28.0 is the newest on the 10.x line. Checking a package's dependency list (the .nuspec) before upgrading avoids
   a silent platform jump. Restoring also surfaced new security advisories (Identity, Bcl.Cryptography): patched to 10.0.16.
 
+### Chunk 10.2: Multi-step tools and agent memory
+- **Multi-step:** an agent keeps calling tools until it has what it needs: "check my order and open a ticket" = order check,
+  ticket, answer = 3 model calls. The round limit (now 4 = up to 3 steps) is the budget: each step costs seconds on a CPU,
+  and a stuck model is cut off.
+- **Memory as context, not trust:** the prompt history holds only the TEXT of earlier turns, so tool facts were lost. An
+  Agent Framework `AIContextProvider` adds them at the start of each run from the SYSTEM's audit log (verified orders, the
+  ticket). The order tool checks the same record itself before skipping the email, so a customer claiming "you already
+  verified me" gets nothing; memory is per conversation, never per order number.
+- **Structured audit data pays off:** a `Reference` column (order number / ticket reference) made "what did we verify?" a
+  simple indexed query instead of parsing summaries.
+- **Measured (qwen3.5:2b):** follow-ups re-checked the verified order; a second ticket request hit the idempotent tool
+  (same reference). One message asking for two things ran both tools, but the answer dropped the ticket reference until
+  the prompt said "tell the outcome of EACH tool"; text written before a call ("I'll open a ticket now.") ran into the
+  answer, so the stream now inserts a paragraph break.
+
 ---
 
 ## Part E: Interview Notes
@@ -888,6 +903,9 @@ data masked. Phase 10 builds agents on top of this tool layer.
   admin-only.
 - *"What makes something an 'agent' rather than a chatbot?"* Goal-directed multi-step behaviour: it plans/chooses tools,
   observes results, keeps state across turns, and can hand control to a human; the chatbot only answers the last message.
+- *"How do you give an LLM agent memory safely?"* Store facts the system established (not what the model or user claims),
+  scope them (per conversation/user), inject them as context each run, and have tools re-check the same records rather
+  than trusting the injected text.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes
   views shareable and bookmarkable and gives Back/Forward for free; component state only for transient UI.
 - *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and

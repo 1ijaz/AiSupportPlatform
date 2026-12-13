@@ -213,3 +213,7 @@ marks the conversation **Escalated**. The **Tickets** page lists them (status fi
 the conversation, reply by email). Tickets from the playground are marked "Test".
 While a tool runs, the chat shows what's happening ("Checking the order…"); the playground lists the tools used, and each
 conversation page shows the **Assistant activity**: every tool call (masked arguments, outcome, duration) and its ticket.
+
+**Agent (Phase 10):** chats run as a Microsoft Agent Framework agent. It can take several steps in one answer (check an
+order, then open a ticket) and remembers what the system verified earlier in the same conversation (a verified order can
+be checked again without the email; an existing ticket isn't duplicated).

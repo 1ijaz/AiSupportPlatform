@@ -63,6 +63,7 @@ public sealed class ToolCallConfiguration : IEntityTypeConfiguration<ToolCall>
         builder.Property(t => t.Arguments).IsRequired().HasMaxLength(ToolCall.ArgumentsMaxLength);
         builder.Property(t => t.Outcome).HasConversion<string>().HasMaxLength(20);
         builder.Property(t => t.Summary).HasMaxLength(ToolCall.SummaryMaxLength);
+        builder.Property(t => t.Reference).HasMaxLength(ToolCall.ReferenceMaxLength);
 
         builder.HasIndex(t => new { t.ConversationId, t.ToolName, t.Outcome });
         builder.HasIndex(t => new { t.BusinessId, t.CreatedAtUtc });

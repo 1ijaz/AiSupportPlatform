@@ -117,6 +117,8 @@ public sealed class PublicChatController(
             var prepared = await chat.BuildConversationAsync(assistant.Id, history, ToolChannel.CustomerChat, cancellationToken);
             if (prepared is null)
                 return TypedResults.NotFound();   // deleted in between
+            // A continued conversation is known now, so its memory (10.2) is available from the first model call.
+            prepared.ToolContext.ConversationId = conversation?.Id;
 
             return await ChatStreaming.ToServerSentEventsAsync(chat.StreamAsync(prepared, cancellationToken),
                 new ChatEventFactory<PublicChatEvent>(

@@ -1,4 +1,5 @@
 using AiSupport.Api.AI;
+using AiSupport.Api.Data;
 using AiSupport.Api.Features.Chat;
 using AiSupport.Api.Features.Tools;
 using Microsoft.Agents.AI;
@@ -18,12 +19,13 @@ namespace AiSupport.Api.Features.Agents;
 //   - the agent's other default layers stay on (UseProvidedChatClientAsIs = false): they handle tool APPROVALS (10.3).
 // One agent per request: tools are closures over this request's scoped services (DbContext, tenant, conversation).
 public sealed class SupportAgentFactory(
-    IChatClient chatClient, ToolInvoker toolInvoker, IOptions<AiSettings> aiOptions, ILoggerFactory loggerFactory,
+    AppDbContext db, IChatClient chatClient, ToolInvoker toolInvoker, IOptions<AiSettings> aiOptions, ILoggerFactory loggerFactory,
     IServiceProvider services)
 {
     // Each round = one more model call (seconds on a CPU). The count includes the final round, in which the tools are
-    // withdrawn so the model must answer: 3 = at most two rounds of lookups. A model stuck calling tools is cut off.
-    public const int MaxToolRounds = 3;
+    // withdrawn so the model must answer: 4 = up to three steps in one turn (10.2: e.g. check the order, then open a
+    // ticket). A model stuck calling tools is cut off.
+    public const int MaxToolRounds = 4;
 
     public ChatClientAgent Create(PreparedChat chat)
     {
@@ -39,6 +41,10 @@ public sealed class SupportAgentFactory(
             Name = chat.AssistantName,
             Description = "Customer support agent",
             ChatOptions = options,
+            // Memory only where there's a conversation to remember (customer chat); the playground is stateless.
+            AIContextProviders = chat.ToolContext.Channel == ToolChannel.CustomerChat && chat.Tools.Count > 0
+                ? [new ConversationMemory(db, chat.ToolContext)]
+                : null,
         }, loggerFactory, services);
     }
 

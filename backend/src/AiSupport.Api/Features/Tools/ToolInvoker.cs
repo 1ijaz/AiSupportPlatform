@@ -14,6 +14,7 @@ public interface IToolOutcome
 {
     ToolCallOutcome Outcome { get; }
     string Summary { get; }
+    string? Reference => null;   // the order number / ticket reference the call was about (10.2)
 }
 
 // Runs every tool call of one request (FunctionInvokingChatClient.FunctionInvoker): the place where the platform, not
@@ -65,19 +66,19 @@ public sealed class ToolInvoker(AppDbContext db, ILogger<ToolInvoker> logger)
 
             var outcome = result as IToolOutcome;
             await RecordAsync(context, name, invocation.Arguments, outcome?.Outcome ?? ToolCallOutcome.Succeeded,
-                outcome?.Summary, stopwatch.ElapsedMilliseconds);
+                outcome?.Summary, stopwatch.ElapsedMilliseconds, outcome?.Reference);
             // Now as JSON for the model; the audit-only fields are [JsonIgnore]d.
             return result is null or string ? result : JsonSerializer.SerializeToElement(result, result.GetType(), ResultJson);
         };
     }
 
     private async Task RecordAsync(ToolContext context, string name, AIFunctionArguments arguments, ToolCallOutcome outcome,
-        string? summary, long durationMs)
+        string? summary, long durationMs, string? reference = null)
     {
         try
         {
             db.ToolCalls.Add(new ToolCall(context.AssistantId, context.ConversationId, context.Channel.ToString(), name,
-                MaskArguments(arguments), outcome, summary, (int)Math.Min(durationMs, int.MaxValue)));
+                MaskArguments(arguments), outcome, summary, (int)Math.Min(durationMs, int.MaxValue), reference));
             // Not cancellable: if the customer pressed Stop, what the tool did must still be on record.
             await db.SaveChangesAsync(CancellationToken.None);
         }

@@ -23,7 +23,8 @@ public sealed class OrderTools(AppDbContext db)
         "Look up the status of a customer's order (processing, shipped, delivered, cancelled; delivery estimate, tracking). " +
         "Requires BOTH the order number and the email address used for the order: ask the customer for any that is " +
         "missing; never guess one. Call it again for EVERY order the customer asks about, even if you looked up " +
-        "another order earlier in the conversation.";
+        "another order earlier in the conversation. The email may be left empty ONLY for an order already verified " +
+        "earlier in this conversation.";
 
     public const string OrderNumberDescription = "The order number, e.g. \"SS-10421\".";
     public const string EmailDescription = "The email address the customer used for the order.";
@@ -38,23 +39,42 @@ public sealed class OrderTools(AppDbContext db)
     public async Task<OrderStatusResult> CheckStatusAsync(
         ToolContext context, string? orderNumber, string? email, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(orderNumber) || string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+        if (string.IsNullOrWhiteSpace(orderNumber))
             return OrderStatusResult.Refused(MissingDetailsMessage, ToolCallOutcome.InvalidArguments, "Missing order number or email");
+        var number = Order.NormalizeNumber(orderNumber);
+
+        // MEMORY (10.2): an order this conversation already verified (number AND email, recorded by the system in the
+        // audit log) can be checked again without the email, so "and when will it arrive?" works as a follow-up.
+        // The proof is the server's own record, never the model's or the customer's word.
+        var hasEmail = !string.IsNullOrWhiteSpace(email) && email.Contains('@');
+        if (!hasEmail && !await VerifiedEarlierAsync(context, number, cancellationToken))
+            return OrderStatusResult.Refused(MissingDetailsMessage, ToolCallOutcome.InvalidArguments, "Missing email") with
+            {
+                Reference = number,
+            };
 
         if (await IsBlockedAsync(context, cancellationToken))
             return OrderStatusResult.Refused(BlockedMessage, ToolCallOutcome.Blocked, "Too many failed verifications");
 
-        var number = Order.NormalizeNumber(orderNumber);
         var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.OrderNumber == number, cancellationToken);
-        if (order is null || order.CustomerEmail != Order.NormalizeEmail(email))
-            return OrderStatusResult.Refused(NotVerifiedMessage, ToolCallOutcome.NotVerified, $"Order {number}: not verified");
+        if (order is null || (hasEmail && order.CustomerEmail != Order.NormalizeEmail(email)))
+            return OrderStatusResult.Refused(NotVerifiedMessage, ToolCallOutcome.NotVerified, $"Order {number}: not verified") with
+            {
+                Reference = number,
+            };
 
         return new OrderStatusResult(true, "Order found. Share only these details with the customer. Give the tracking number as plain text: there is no tracking link, never make one up.", ToInfo(order))
         {
             Outcome = ToolCallOutcome.Succeeded,
             Summary = $"Order {order.OrderNumber}: {order.Status}",
+            Reference = order.OrderNumber,
         };
     }
+
+    public async Task<bool> VerifiedEarlierAsync(ToolContext context, string number, CancellationToken cancellationToken) =>
+        context.ConversationId is { } conversationId
+        && await db.ToolCalls.AnyAsync(t => t.ConversationId == conversationId && t.ToolName == ToolNames.CheckOrderStatus
+            && t.Outcome == ToolCallOutcome.Succeeded && t.Reference == number, cancellationToken);
 
     // The playground is the business itself (signed in), so no limit there. A customer chat without a conversation id
     // shouldn't happen (it's set before tools run); if it does, fail closed.
@@ -88,6 +108,7 @@ public sealed record OrderStatusResult(bool Found, string Message, OrderInfo? Or
 {
     [JsonIgnore] public ToolCallOutcome Outcome { get; init; }
     [JsonIgnore] public string Summary { get; init; } = "";
+    [JsonIgnore] public string? Reference { get; init; }
 
     public static OrderStatusResult Refused(string message, ToolCallOutcome outcome, string summary) =>
         new(false, message, null) { Outcome = outcome, Summary = summary };

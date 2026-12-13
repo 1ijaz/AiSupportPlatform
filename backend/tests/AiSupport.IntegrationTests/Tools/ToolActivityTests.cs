@@ -72,6 +72,20 @@ public sealed class ToolActivityTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Text_written_before_a_tool_call_is_kept_apart_from_the_answer()
+    {
+        var (owner, assistant) = await SetupAsync("Paragraph Tool Shoes");
+        using var _ = owner;
+
+        var response = await owner.PostAsJsonAsync($"/api/assistants/{assistant.Id}/playground/chat/stream",
+            new PlaygroundChatRequest([new ChatTurn("user", Unique($"[say-first] {CheckOrder}"))]), _ct);
+        var events = Events(await response.Content.ReadAsStringAsync(_ct));
+
+        var text = string.Concat(events.Where(e => Type(e) == "delta").Select(e => e.GetProperty("text").GetString()));
+        Assert.StartsWith("Checking now.\n\nTool result:", text);   // 10.2: not "now.Tool result"
+    }
+
+    [Fact]
     public async Task The_customer_stream_shows_a_label_but_no_tool_internals()
     {
         var (owner, assistant) = await SetupAsync("Customer Tool Shoes");

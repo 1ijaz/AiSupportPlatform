@@ -16,6 +16,8 @@ namespace AiSupport.IntegrationTests.Infrastructure;
 //   contains "[tool:NAME {json}]" → if the tool NAME was offered: CALLS it with those arguments (Phase 9); once the
 //                          result is in the conversation, replies "Tool result: <result JSON>". Not offered → echo.
 //                          With "[repeat]" too, it makes the same call once more before answering (a looping model).
+//                          Several markers → one call per round, in order (multi-step, 10.2).
+//                          With "[say-first]", each call is preceded by the text "Checking now." in the same reply.
 //   anything else         → replies "Echo: <message>", streamed word by word
 // Every request's messages are recorded under its last user message, so a test can inspect the prompt, and so are the
 // tools offered and the tool results the model saw.
@@ -26,6 +28,7 @@ public sealed partial class FakeChatClient : IChatClient
     public ConcurrentDictionary<string, IReadOnlyList<ChatMessage>> Requests { get; } = new();
     public ConcurrentDictionary<string, IReadOnlyList<string>> OfferedTools { get; } = new();
     public ConcurrentDictionary<string, IReadOnlyList<string>> ToolResults { get; } = new();
+    public ConcurrentDictionary<string, string?> Instructions { get; } = new();   // ChatOptions.Instructions (agent memory)
 
     [GeneratedRegex(@"\[tool:(?<name>[a-z_]+)\s*(?<args>\{.*?\})?\]")]
     private static partial Regex ToolMarker();
@@ -58,6 +61,8 @@ public sealed partial class FakeChatClient : IChatClient
         if (ToolCall(messages, options, last) is { } call)
         {
             await Task.Yield();
+            if (last.Contains("[say-first]"))
+                yield return new ChatResponseUpdate(ChatRole.Assistant, "Checking now.") { ModelId = ModelId };
             yield return new ChatResponseUpdate { Role = ChatRole.Assistant, Contents = [call], ModelId = ModelId };
             yield break;
         }
@@ -85,19 +90,22 @@ public sealed partial class FakeChatClient : IChatClient
         var last = list.Last(m => m.Role == ChatRole.User).Text;
         Requests[last] = list;
         OfferedTools[last] = options?.Tools?.Select(t => t.Name).ToList() ?? [];
+        Instructions[last] = options?.Instructions;
         var results = ResultsAfterLastUserMessage(list);
         if (results.Count > 0)
             ToolResults[last] = results;
         return last;
     }
 
-    // The model "decides" to call a tool: only on the first round (no result yet) and only if it was offered.
+    // The model "decides" to call a tool: marker number N in round N (N = results so far), only if it was offered.
     private static FunctionCallContent? ToolCall(IEnumerable<ChatMessage> messages, ChatOptions? options, string last)
     {
-        var marker = ToolMarker().Match(last);
+        var markers = ToolMarker().Matches(last);
         var results = ResultsAfterLastUserMessage(messages.ToList()).Count;
-        if (!marker.Success || results > (last.Contains("[repeat]") ? 1 : 0))
+        var index = last.Contains("[repeat]") ? (results <= 1 ? 0 : -1) : results;
+        if (index < 0 || index >= markers.Count)
             return null;
+        var marker = markers[index];
         var name = marker.Groups["name"].Value;
         if (options?.Tools?.Any(t => t.Name == name) != true)
             return null;

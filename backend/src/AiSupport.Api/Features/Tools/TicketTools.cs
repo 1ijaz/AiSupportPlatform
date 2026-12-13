@@ -104,6 +104,7 @@ public sealed record TicketResult(bool Created, string Message, string? Referenc
 {
     [JsonIgnore] public ToolCallOutcome Outcome { get; init; }
     [JsonIgnore] public string Summary { get; init; } = "";
+    // Reference (the positional property above) is also IToolOutcome.Reference: shown to the model AND audited.
 
     public static TicketResult Refused(string message, ToolCallOutcome outcome, string summary) =>
         new(false, message, null) { Outcome = outcome, Summary = summary };
