@@ -147,6 +147,12 @@ returns each text's cosine similarity to the query, ranked, using the real embed
 `GET /api/system/throw` (Development only) demonstrates this.
 You can also send requests from `backend/src/AiSupport.Api/AiSupport.Api.http` in VS / VS Code (REST Client).
 
+### Security
+
+See [docs/SECURITY.md](docs/SECURITY.md): the threat model, every protection and the test that guards it (tenant
+isolation, endpoint inventory, prompt injection, uploads, rate limits, CORS, security headers), known risks and a
+deployment checklist.
+
 ### Backend tests
 
 ```powershell

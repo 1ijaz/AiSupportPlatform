@@ -936,6 +936,21 @@ data masked. Phase 10 builds agents on top of this tool layer.
   because `SingleOrDefault(x => x.Id == id)` simply finds nothing.
 - **Check the side effects, too:** a 404 is only half the proof; the test also reads A's rows afterwards.
 
+### Chunk 12.2: Security pass
+- **Security headers are cheap defence in depth:** an API that only returns JSON can say "never render, frame or sniff
+  this" (`nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'`). Set them in
+  `Response.OnStarting` so responses written later (exception handler, 401s, 429s) get them too.
+- **CORS isn't authentication:** it only tells browsers which other sites may read responses. Allow exactly the origins,
+  methods and headers you use; never `AllowAnyOrigin` with credentials. With the token in a header (not a cookie),
+  another site can't make the browser send it.
+- **Rate limits by the right key:** per IP for anonymous endpoints, per user once signed in (an office shares one IP;
+  a user can switch networks). A global ceiling catches runaway scripts; expensive endpoints (anything that runs the
+  model) get their own tighter budget. Policies stack: a request must pass every limiter.
+- **Status codes are part of security hygiene:** an oversized body was a 500 plus an error log (noise that hides real
+  errors, and a hint that something broke). Mapping `BadHttpRequestException` gives the honest 413.
+- **Write down the accepted risks** (token in localStorage, per-process limits, proxies) and a deployment checklist:
+  a review is only useful if the next person knows what it did NOT cover.
+
 ---
 
 ## Part E: Interview Notes
@@ -969,6 +984,8 @@ data masked. Phase 10 builds agents on top of this tool layer.
 - *"How do you test that a multi-tenant API doesn't leak data?"* Sign in as a second tenant and replay every
   id-based route with the first tenant's ids (expect 404 and unchanged data); enumerate all endpoints from the router
   so the "requires auth" check covers routes added later; also test lists and aggregates, not only lookups by id.
+- *"What does your API do against abuse?"* Per-IP limits on login, registration and the anonymous chat; account
+  lockout; a per-user limit on model-heavy endpoints; a global ceiling; small request bodies; 429 with ProblemDetails.
 - *"How do you make a chart accessible?"* Don't rely on color alone (labels, legend, icons), meet contrast against the real
   background, make hover details reachable by keyboard, and offer the same data as a table.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes

@@ -1,5 +1,6 @@
 using AiSupport.Api.Features.Tools;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace AiSupport.Api.Features.Chat;
 
@@ -7,8 +8,11 @@ namespace AiSupport.Api.Features.Chat;
 // customers can. Token required (fallback policy); another business's assistant id → 404.
 [ApiController]
 [Route("api/assistants/{assistantId:guid}/playground")]
+[EnableRateLimiting(RateLimitPolicy)]   // 12.2: every message costs seconds of model time, so a tighter per-user budget
 public sealed class PlaygroundController(IAssistantChatService chat) : ControllerBase
 {
+    public const string RateLimitPolicy = "playground";
+
     // POST /api/assistants/{id}/playground/chat
     // Waits for the WHOLE reply, then returns it as JSON. Simple, but on a CPU the user stares at a
     // spinner for many seconds. The streaming endpoint below fixes that.

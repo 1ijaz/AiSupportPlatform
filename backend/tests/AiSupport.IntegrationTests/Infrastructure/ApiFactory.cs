@@ -50,6 +50,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jwt:SigningKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         builder.UseSetting("RateLimiting:AuthRequestsPerMinute", "10000");
         builder.UseSetting("RateLimiting:PublicChatRequestsPerMinute", "10000");
+        builder.UseSetting("RateLimiting:PlaygroundRequestsPerMinute", "10000");
+        builder.UseSetting("RateLimiting:RequestsPerMinute", "100000");
+        builder.UseSetting("Cors:AllowedOrigins:0", CorsOrigin);   // 12.2: so the CORS policy can be tested
         builder.UseSetting("Qdrant:Host", _qdrant.Hostname);
         builder.UseSetting("Qdrant:HttpPort", _qdrant.GetMappedPublicPort(6333).ToString());
         builder.UseSetting("Qdrant:GrpcPort", _qdrant.GetMappedPublicPort(6334).ToString());
@@ -89,6 +92,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────
+
+    public const string CorsOrigin = "https://app.example";
 
     public const string Password = "correct horse battery";
 

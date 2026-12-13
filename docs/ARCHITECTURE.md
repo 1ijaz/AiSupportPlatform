@@ -27,7 +27,7 @@ backend/
 ├── AiSupport.slnx
 ├── src/AiSupport.Api/
 │   ├── Program.cs                 # DI registration, middleware pipeline
-│   ├── Common/                    # ✅ Errors/, Configuration/ (Cors, Qdrant, Jwt), Health/, Auth/ (claim names), Tenancy/ (TenantContext + RunAs for jobs), OpenApi/, Storage/ (IFileStorage, LocalFileStorage)
+│   ├── Common/                    # ✅ Errors/, Configuration/ (Cors, Qdrant, Jwt), Health/, Auth/ (claim names), Tenancy/ (TenantContext + RunAs for jobs), OpenApi/, Storage/ (IFileStorage, LocalFileStorage), Security/ (headers middleware, rate-limit partitions)
 │   ├── Data/                      # ✅ AppDbContext, ✅ Configurations/ (IEntityTypeConfiguration), ✅ Migrations/
 │   ├── Domain/                    # entities with invariants: ✅ Business, AppUser, Assistant; Document, Conversation, ...
 │   ├── Features/
@@ -111,5 +111,9 @@ frontend/src/
   idempotent (one ticket per conversation, unique index) and audited like the rest. Customers see only a label while a
   tool runs ("Checking the order"), never tool names or arguments.
 - System prompts / internal instructions are never returned to the public chat endpoint.
+- Browser hardening (12.2): security headers on every response (nosniff, DENY framing, `default-src 'none'` CSP,
+  no-referrer, same-origin CORP), HSTS outside Development, CORS limited to configured origins and the methods/headers
+  the frontend uses. Rate limits: auth and public chat per IP, playground per user, plus a global per-user/IP ceiling.
+  Request bodies ≤ 1 MB (uploads have their own limit). Full review: `docs/SECURITY.md`.
 - Uploads: size limits (413), extension allow-list + magic-byte checks (client Content-Type ignored), stored outside the web root under generated per-business names with a path-traversal guard; extraction limits (pages, characters, zip-bomb guard).
 - Retrieved document text is treated as **untrusted data** in prompts (prompt-injection awareness).

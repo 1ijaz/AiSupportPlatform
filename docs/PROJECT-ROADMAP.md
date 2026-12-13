@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 12 in progress: 12.1 done (security integration tests). Next: **12.2** security pass.
+**Current status:** Phase 12 in progress: 12.1 (security integration tests), 12.2 (security pass) done. Next: **12.3** final docs & dev startup script.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -81,7 +81,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 
 ## Phase 12: Testing, Security & Documentation
 - ✅ 12.1 Integration tests (`WebApplicationFactory`), focused on tenant isolation & auth
-- ⬜ 12.2 Security pass: prompt injection, upload hardening, authz review, rate limits, CORS
+- ✅ 12.2 Security pass: prompt injection, upload hardening, authz review, rate limits, CORS
 - ⬜ 12.3 Final documentation & one-command dev startup script
 
 ---
@@ -133,4 +133,5 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 | 10.3 | 2026-12-13 | `request_refund` as `ApprovalRequiredAIFunction` (opt-in per assistant); policy pre-check; `RefundRequest` stores the paused `AgentSession`; Approvals page; Hangfire `RefundResumeJob` resumes the agent; customer chat polls for the decision; Phase 10 browser E2E 13/13 (`807d29c`) |
 | 11.1 | 2026-12-13 | `GET /api/analytics/overview` (`AnalyticsService`): SQL aggregates per tenant; periods 7/30/90 local days via `utcOffsetMinutes`; previous-period comparison; zero-filled daily trend; per assistant, tools, knowledge, follow-ups (`ca5cb7b`) |
 | 11.2 | 2026-12-13 | Dashboard on the home page: period filter in the URL, KPI tiles vs previous period, needs-attention links, SVG activity chart (crosshair tooltip, keyboard, table view), reply outcomes, per-assistant bars, tools, knowledge; palette validated for both modes; browser E2E 14/14 (`f4a9fcf`) |
-| 12.1 | 2026-12-13 | Security integration tests: automatic endpoint inventory (anonymous allowlist; every other route 401 without a token, garbage token 401) and cross-tenant access (17 id-based routes → 404 for another business, nothing changed; lists/analytics empty; public key + foreign conversation refused) |
+| 12.1 | 2026-12-13 | Security integration tests: automatic endpoint inventory (anonymous allowlist; every other route 401 without a token, garbage token 401) and cross-tenant access (17 id-based routes → 404 for another business, nothing changed; lists/analytics empty; public key + foreign conversation refused) (`95c4b60`) |
+| 12.2 | 2026-12-13 | Security pass: security headers middleware + HSTS, CORS narrowed to used methods/headers, global per-user/IP rate limit (300/min) + playground limit (20/min), 1 MB body limit with 413 (was 500), reviewed prompt injection/uploads/auth (sound); no vulnerable NuGet/npm packages; docs/SECURITY.md |

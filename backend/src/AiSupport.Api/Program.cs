@@ -7,6 +7,7 @@ using AiSupport.Api.Common.Configuration;
 using AiSupport.Api.Common.Errors;
 using AiSupport.Api.Common.Health;
 using AiSupport.Api.Common.OpenApi;
+using AiSupport.Api.Common.Security;
 using AiSupport.Api.Common.Storage;
 using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
@@ -90,6 +91,7 @@ builder.Services.AddProblemDetails(options =>
         context.ProblemDetails.Instance = $"{context.HttpContext.Request.Method} {context.HttpContext.Request.Path}";
 });
 // Handlers are tried in registration order: specific ones first, the catch-all last.
+builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();          // body too large / malformed → 413/400
 builder.Services.AddExceptionHandler<DomainValidationExceptionHandler>();   // entity validation → 400
 builder.Services.AddExceptionHandler<AiUnavailableExceptionHandler>();      // AI down/slow/missing model → 503
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();             // everything else → 500
@@ -111,8 +113,11 @@ builder.Services.AddOptions<CorsOptions>()
     .Configure<IOptions<CorsSettings>>((cors, settings) =>
         cors.AddPolicy(FrontendCorsPolicy, policy => policy
             .WithOrigins(settings.Value.AllowedOrigins)
-            .AllowAnyHeader()
-            .AllowAnyMethod()));
+            // 12.2: only what the frontend really sends. No AllowCredentials: the JWT travels in a header, not a cookie,
+            // so another site can't make a browser send it along.
+            .WithMethods("GET", "POST", "PUT", "DELETE")
+            .WithHeaders("Authorization", "Content-Type", "Accept", PublicChatController.AccessTokenHeader)
+            .SetPreflightMaxAge(TimeSpan.FromMinutes(10))));
 
 // Enums travel as names ("Ready"), not numbers (2): readable, and stable if enum members are reordered.
 builder.Services.AddControllers()
@@ -304,12 +309,33 @@ builder.Services.AddAuthorizationBuilder()
 var authRequestsPerMinute = builder.Configuration.GetValue("RateLimiting:AuthRequestsPerMinute", 10);
 // The public chat is anonymous and every message costs seconds of CPU (embedding + generation): per-IP limit too.
 var publicChatRequestsPerMinute = builder.Configuration.GetValue("RateLimiting:PublicChatRequestsPerMinute", 10);
+// 12.2: a ceiling for EVERY request (per user when signed in, else per IP), far above what a person clicking around needs,
+// so one runaway script can't hog the server; and a tighter one for the playground, where each message runs the model.
+var requestsPerMinute = builder.Configuration.GetValue("RateLimiting:RequestsPerMinute", 300);
+var playgroundRequestsPerMinute = builder.Configuration.GetValue("RateLimiting:PlaygroundRequestsPerMinute", 20);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;  // default would be 503
+    // The global limiter runs IN ADDITION to an endpoint's own policy; a request must pass both.
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: RateLimitPartitions.UserOrIp(context),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = requestsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+            }));
+    options.AddPolicy(PlaygroundController.RateLimitPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: RateLimitPartitions.UserOrIp(context),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = playgroundRequestsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+            }));
     options.AddPolicy(AuthController.RateLimitPolicy, context =>
         RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            partitionKey: RateLimitPartitions.Ip(context),
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = authRequestsPerMinute,
@@ -317,13 +343,18 @@ builder.Services.AddRateLimiter(options =>
             }));
     options.AddPolicy(PublicChatController.RateLimitPolicy, context =>
         RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            partitionKey: RateLimitPartitions.Ip(context),
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = publicChatRequestsPerMinute,
                 Window = TimeSpan.FromMinutes(1),
             }));
 });
+
+// 12.2: the largest request body Kestrel accepts by default is ~28.6 MB. JSON requests here are a few KB (a playground chat
+// with 20 messages of 2,000 characters is under 200 KB), so 1 MB is plenty; the document upload endpoint raises its own
+// limit with [RequestSizeLimit]. Smaller bodies = less memory a single request can make the server buffer.
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 1024 * 1024);
 
 builder.Services.AddOptions<QdrantSettings>()
     .Bind(builder.Configuration.GetSection(QdrantSettings.SectionName))
@@ -379,6 +410,8 @@ var app = builder.Build();
 //    (If it sat inside the exception handler, a crashed request would be logged as 200,
 //    because the handler only sets 500 after the inner middleware has finished.)
 app.UseHttpLogging();
+// 1b. Security headers on every response, including error responses written further in (12.2, SecurityHeadersMiddleware).
+app.UseMiddleware<SecurityHeadersMiddleware>();
 // 2. Exception handler next, so it wraps (and can catch errors from) everything after it.
 app.UseExceptionHandler();
 // 3. Turns empty error responses (e.g. 404 for an unknown URL, 405) into ProblemDetails JSON too.
@@ -398,6 +431,9 @@ if (app.Environment.IsDevelopment())
     app.MapHangfireDashboard("/hangfire").AllowAnonymous();
 }
 
+// HSTS: "only ever use HTTPS for this site" (browsers remember it). Not in Development: it would stick to localhost.
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
 app.UseHttpsRedirection();
 
 // 4. CORS before auth: browser "preflight" OPTIONS requests carry no credentials and
