@@ -5,7 +5,9 @@ using AiSupport.Api.AI.Prompts;
 using AiSupport.Api.AI.Retrieval;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
+using AiSupport.Api.Features.Agents;
 using AiSupport.Api.Features.Tools;
+using Microsoft.Agents.AI;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -35,17 +37,14 @@ public interface IAssistantChatService
 // the assistant's documents, which go into the system prompt as numbered sources. The sources are returned with the
 // reply, so the UI can show where an answer came from.
 //
-// TOOLS (Phase 9): the request also carries the functions the model may call (IAssistantToolbox). Then the client is
-// wrapped in a FunctionInvokingChatClient, which runs the "model asks → we execute → model answers" loop.
+// TOOLS (Phase 9): the request also carries the functions the model may call (IAssistantToolbox).
+// AGENT (Phase 10): the model runs as a ChatClientAgent (SupportAgentFactory), which runs the "model asks → we execute →
+// model answers" loop with those tools.
 public sealed class AssistantChatService(
-    AppDbContext db, IChatClient chatClient, IKnowledgeRetriever retriever, IAssistantToolbox toolbox, ToolInvoker toolInvoker,
-    IOptions<AiSettings> aiOptions, ILoggerFactory loggerFactory, IServiceProvider services)
+    AppDbContext db, IKnowledgeRetriever retriever, IAssistantToolbox toolbox, SupportAgentFactory agents,
+    IOptions<AiSettings> aiOptions)
     : IAssistantChatService
 {
-    // Each round = one more model call (seconds on a CPU). The count includes the final round, in which the tools are
-    // withdrawn so the model must answer: 3 = at most two rounds of lookups. A model stuck calling tools is cut off.
-    public const int MaxToolRounds = 3;
-
     private readonly AiSettings _settings = aiOptions.Value;
 
     public async Task<PreparedChat?> BuildConversationAsync(
@@ -89,13 +88,15 @@ public sealed class AssistantChatService(
                 assistant.Name, assistant.BusinessName, assistant.SystemInstructions, knowledge, hasTools: tools.Count > 0)),
         };
         messages.AddRange(turns.Select(t => new ChatMessage(t.Role == "user" ? ChatRole.User : ChatRole.Assistant, t.Content)));
-        return new PreparedChat(messages, sources, tools, toolContext);
+        return new PreparedChat(assistant.Name, messages, sources, tools, toolContext);
     }
 
     public async Task<PlaygroundChatResponse> CompleteAsync(PreparedChat chat, CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
-        var response = await ClientFor(chat).GetResponseAsync(chat.Messages, OptionsFor(chat), cancellationToken);
+        // No session: the conversation so far comes in with the messages (the playground sends it; customer chats load it
+        // from the database), so the agent keeps nothing between requests.
+        var response = (await agents.Create(chat).RunAsync(chat.Messages, cancellationToken: cancellationToken)).AsChatResponse();
 
         return new PlaygroundChatResponse(
             Reply: response.Text.Trim(),
@@ -111,37 +112,16 @@ public sealed class AssistantChatService(
     {
         // Tokens arrive one by one as the model generates them (see Chunk 4.6).
         // With tools, the stream also carries the function calls and their results (no text) between the text parts.
-        await foreach (var update in ClientFor(chat).GetStreamingResponseAsync(chat.Messages, OptionsFor(chat), cancellationToken))
+        // The agent's updates carry the same contents as the model's (text, function calls, usage), so they convert back to
+        // ChatResponseUpdates for the shared SSE helper.
+        await foreach (var update in agents.Create(chat).RunStreamingAsync(chat.Messages, cancellationToken: cancellationToken))
         {
-            yield return update;
+            yield return update.AsChatResponseUpdate();
         }
-    }
-
-    // No tools → the plain client (nothing changes for assistants without store data). With tools → a function-invoking
-    // client for this request only, so the tools' scoped services (DbContext, tenant) belong to this request.
-    private IChatClient ClientFor(PreparedChat chat) =>
-        chat.Tools.Count == 0
-            ? chatClient
-            : new FunctionInvokingChatClient(chatClient, loggerFactory, services)
-            {
-                MaximumIterationsPerRequest = MaxToolRounds,
-                IncludeDetailedErrors = false,   // a failing tool's exception text never reaches the model (or the customer)
-                FunctionInvoker = toolInvoker.For(chat.ToolContext),   // audit log, repeat guard
-            };
-
-    private ChatOptions OptionsFor(PreparedChat chat)
-    {
-        var options = AiServiceRegistration.CreateChatOptions(_settings);
-        if (chat.Tools.Count > 0)
-        {
-            options.Tools = [.. chat.Tools];
-            options.ToolMode = ChatToolMode.Auto;   // the model decides whether a tool is needed
-        }
-        return options;
     }
 }
 
 // The request for the model (system prompt with sources + conversation), the sources that went into it, and the tools
 // it may call (with the context they act in).
 public sealed record PreparedChat(
-    IReadOnlyList<ChatMessage> Messages, IReadOnlyList<ChatSource> Sources, IReadOnlyList<AITool> Tools, ToolContext ToolContext);
+    string AssistantName, IReadOnlyList<ChatMessage> Messages, IReadOnlyList<ChatSource> Sources, IReadOnlyList<AITool> Tools, ToolContext ToolContext);

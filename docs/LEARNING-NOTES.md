@@ -853,6 +853,20 @@ idempotent, escalates the conversation). The platform, not the model, holds ever
 from the server, arguments are validated like user input, results are filtered, and every call is audited with personal
 data masked. Phase 10 builds agents on top of this tool layer.
 
+### Chunk 10.1: From chatbot to agent (Microsoft Agent Framework)
+- **Agent vs chatbot:** a chatbot maps a message to a reply. An agent pursues a goal: it chooses tools, runs several steps,
+  keeps state between turns (a session) and can pause for a human. Agent Framework gives that a type: `AIAgent`
+  (`RunAsync` / `RunStreamingAsync`, `AgentSession`), and `ChatClientAgent` builds one on any `IChatClient`, so the model,
+  prompts and tools stay as they were. 316 tests passing unchanged through the agent showed the swap was behaviour-neutral.
+- **Who owns the tool loop:** `ChatClientAgent` inserts its own `FunctionInvokingChatClient` only when the client has none.
+  We hand it ours (audit invoker, repeat guard, 3 rounds); its other default layers stay on, because they handle tool
+  approvals (10.3). `UseProvidedChatClientAsIs = true` would remove those too.
+- **Stateless for now:** no session: the conversation comes in with the messages (DB history), so nothing lives in memory
+  between requests. Sessions matter when a run must be PAUSED and resumed (10.3).
+- **Versions are a design decision:** 1.29.0 required Microsoft.Extensions.AI 11, which swaps core .NET 10 libraries for 11.0
+  builds; 1.28.0 is the newest on the 10.x line. Checking a package's dependency list (the .nuspec) before upgrading avoids
+  a silent platform jump. Restoring also surfaced new security advisories (Identity, Bcl.Cryptography): patched to 10.0.16.
+
 ---
 
 ## Part E: Interview Notes
@@ -872,6 +886,8 @@ data masked. Phase 10 builds agents on top of this tool layer.
 - *"How do you show tool progress in a streaming chat?"* Emit an event when the model requests a tool (the function call
   arrives in the stream before the tool runs), map it to a user-facing label, and keep tool names/arguments server-side or
   admin-only.
+- *"What makes something an 'agent' rather than a chatbot?"* Goal-directed multi-step behaviour: it plans/chooses tools,
+  observes results, keeps state across turns, and can hand control to a human; the chatbot only answers the last message.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes
   views shareable and bookmarkable and gives Back/Forward for free; component state only for transient UI.
 - *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and

@@ -15,7 +15,7 @@ answers **from that business's documents** (RAG), running fully locally with no 
 | Backend | ASP.NET Core Web API (.NET 10) |
 | AI model runtime | Ollama (local, CPU) |
 | AI abstraction | Microsoft.Extensions.AI (`IChatClient`, `IEmbeddingGenerator`) via OllamaSharp |
-| AI agents | Microsoft Agent Framework (Phase 10) |
+| AI agents | Microsoft Agent Framework 1.28 (`ChatClientAgent`, Phase 10) |
 | Main database | PostgreSQL 18 (native Windows install) + EF Core |
 | Vector database | Qdrant (Docker container) |
 | Auth | ASP.NET Core Identity + JWT |

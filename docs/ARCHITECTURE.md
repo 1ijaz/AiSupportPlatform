@@ -40,7 +40,7 @@ backend/
 │   │   ├── PublicChat/            # ✅ anonymous customer chat by public key (active only, rate-limited, customer-safe events)
 │   │   ├── Conversations/
 │   │   ├── Tools/                 # AI function-calling tools (Phase 9)
-│   │   ├── Agents/                # Agent Framework (Phase 10)
+│   │   ├── Agents/                # ✅ Agent Framework: SupportAgentFactory (ChatClientAgent per request)
 │   │   └── Analytics/
 │   └── AI/                        # ✅ AI plumbing, provider-agnostic: settings, error-translating IChatClient middleware, Ollama health check
 │       ├── AiServiceRegistration.cs   # ✅ the ONLY place that creates the Ollama client

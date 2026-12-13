@@ -11,6 +11,7 @@ using AiSupport.Api.Common.Storage;
 using AiSupport.Api.Common.Tenancy;
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
+using AiSupport.Api.Features.Agents;
 using AiSupport.Api.Features.Assistants;
 using AiSupport.Api.Features.Auth;
 using AiSupport.Api.Features.Businesses;
@@ -205,6 +206,7 @@ builder.Services.AddScoped<ProductTools>();
 builder.Services.AddScoped<OrderTools>();
 builder.Services.AddScoped<TicketTools>();
 builder.Services.AddScoped<ToolInvoker>();
+builder.Services.AddScoped<SupportAgentFactory>();
 builder.Services.AddScoped<IAssistantToolbox, AssistantToolbox>();
 
 // Retrieval (7.1): top-k + minimum score from "Ai:Retrieval"; scoped like the vector store it uses.

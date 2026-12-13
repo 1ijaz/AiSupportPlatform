@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-13 · **Last completed chunk:** 9.4 (Phase 9 complete) · **Next:** Phase 10, awaiting the user's approval
+**Last updated:** 2026-12-13 · **Last completed chunk:** 10.1 · **Next chunk:** 10.2 (Phase 10 approved as a whole: do all chunks, commit each)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -37,12 +37,13 @@ Chunk 9.1: AI function calling: `search_products` tool over the business's `Prod
 Chunk 9.2: `check_order_status` (order number AND email) over sample `Order`s; every tool call audited in `tool_calls`.
 Chunk 9.3: `create_support_ticket` (opt-in per assistant) creates a `SupportTicket` and escalates the conversation; Tickets page.
 Chunk 9.4: `tool` events in both chat streams (indicators), "Assistant activity" on the conversation page. **Phase 9 complete.**
+Chunk 10.1: every chat runs as a Microsoft Agent Framework `ChatClientAgent` (`Features/Agents/SupportAgentFactory`).
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -78,6 +79,7 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.
 | `Features/Tickets/TicketsController.cs` | `/api/tickets`: GET `?status=` (newest first, max 200, with assistant name), PUT `{id}/status` (404 for other tenants) |
 | `Features/Store/` | `StoreController` `/api/store`: GET `products` (by name), GET `orders` (newest first), POST `sample-data` (204; 409 if products or orders exist), DELETE `data` (204, products and orders). `SampleStoreData`: 8 fictional Stride Shoes products in USD + 6 orders (e.g. SS-10421 / alex.morgan@example.com, shipped) |
 | `Features/Tools/` | `ToolContext` (AssistantId, Channel Playground/CustomerChat, settable ConversationId) + `ToolNames`; `IAssistantToolbox`/`AssistantToolbox` (scoped; creates the request's `AIFunction`s via `AIFunctionFactory.Create`; `search_products` only if the business has products); `ProductTools.SearchAsync(query)` (words ≥ 2 chars, max 8, ILIKE ANY on name/SKU/description with escaping, top 50 candidates ranked name ×2, max 5 → `ProductSearchResult(Products, Note)` with `ProductInfo(Name, Sku, Price "129.00 USD", Availability text, Description)`); `OrderTools.CheckStatusAsync(context, orderNumber, email)` (missing → InvalidArguments; ≥ 3 NotVerified calls in this conversation → Blocked (playground never; customer chat without a conversation fails closed); number+email must match, else the same `NotVerifiedMessage`; returns customer-safe `OrderInfo`); `ToolInvoker` (scoped; `For(context)` = the `FunctionInvoker`: repeated-call guard, stopwatch, reads `IToolOutcome` (Outcome + Summary, `[JsonIgnore]`) from the result, writes a `ToolCall` (save errors logged, never thrown), serializes the result compactly; `MaskArguments`/`MaskEmail` "a***@x.com"). Tools use `MarshalResult` so the invoker sees the typed result; `TicketTools.CreateAsync(context, name, email, subject, description)` (offered only if `Assistant.CanCreateTickets`; missing name / invalid email / description < 10 → InvalidArguments listing what to ask for; blank subject derived from the description; customer chat without a conversation → Blocked; existing ticket for the conversation → Repeated with the same reference; creates the ticket and sets the conversation Escalated in one SaveChanges) |
+| `Features/Agents/SupportAgentFactory.cs` (10.1) | Scoped. `Create(PreparedChat)` → `ChatClientAgent` (Name = assistant name, `ChatOptions` with tools + `ToolMode.Auto`) around OUR client: plain `IChatClient`, or with tools a per-request `FunctionInvokingChatClient` (`MaxToolRounds` 3, `IncludeDetailedErrors` false, `FunctionInvoker = ToolInvoker.For`). The agent adds its own invoker only if the client has none; its other default layers (approval handling) stay on. `AssistantChatService` runs `RunAsync` / `RunStreamingAsync(messages)` without a session and converts back with `AsChatResponse()` / `AsChatResponseUpdate()`; `PreparedChat` now starts with `AssistantName` |
 | `Features/Chat/ChatStreaming.cs` (9.4) | Optional `ChatEventFactory.Tool(name)`: for each `FunctionCallContent` in an update (FunctionInvokingChatClient passes calls through before running them) a `tool` event; public chat sends `{type:"tool", text: label}` only, playground adds `tool: name`. `ToolLabels.For(name)` (in `ToolContext.cs`) gives "Looking up products" / "Checking the order" / "Creating a support ticket". `GET /api/conversations/{id}/activity` → `ConversationActivityResponse(ToolCalls (label, outcome, summary, masked arguments, duration), Ticket?)` |
 | `Features/Chat/` | `AssistantChatService` (`BuildConversationAsync(assistantId, turns, ToolChannel)` → `PreparedChat(Messages, Sources, Tools, ToolContext)`; with tools: a per-request `FunctionInvokingChatClient` (`MaxToolRounds` 3, `IncludeDetailedErrors` false, `FunctionInvoker` = `ToolInvoker.For(context)`) and `ChatOptions.Tools` + `ToolMode.Auto`; retrieval for the latest user message only when the assistant has a Ready document; system prompt + history → `IChatClient`); `ChatStreaming` (shared SSE helper: waits for the first token, `ChatEventFactory<TEvent>` decides the payloads; optional `Started` hook (before the 200, may emit a first event) and `Completed` hook (`finally`, `ChatStreamResult(Outcome Completed/Failed/Cancelled, Text)`)); `ChatSource` (number, document id, file, chunk index, score, `Cited`) in replies and the `done` event; `Citations.Find` reads `[n]` / `[n, m]` from the finished answer (only numbers that were in the prompt); `ChatSource.MarkCited`; `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
 | `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Chunking/` (`TextChunker` + `ChunkingSettings` from `Ai:Chunking`: 1,200 chars, 200 overlap, paragraph → line → sentence → word boundaries, `TextChunk(Index, StartOffset, Text)`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`: extract → chunk → embed → `IVectorStore.ReplaceDocumentAsync` → one PostgreSQL transaction (text, chunk rows, Ready) via the execution strategy; any failure removes the document's vectors and chunk rows; `AiUnavailableException` → "…Press Retry"; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
@@ -175,14 +177,16 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
 | `components/Layout.tsx` | Header shows business · email + Sign out, or Sign in / Register |
 
 ### Packages
-Backend: `Microsoft.AspNetCore.OpenApi` 10.0.12, `Scalar.AspNetCore` 3.4.0, `Npgsql` 10.0.4,
+Backend: `Microsoft.Agents.AI` **1.28.0** (1.29+ needs Microsoft.Extensions.AI 11.x), `Microsoft.Bcl.Cryptography` 10.0.16 (direct reference
+ONLY to override the vulnerable 10.0.2 from JwtBearer), `Microsoft.AspNetCore.OpenApi` 10.0.16, `Scalar.AspNetCore` 3.4.0, `Npgsql` 10.0.4,
 `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.4 (→ EF Core 10.0.15), `Microsoft.EntityFrameworkCore.Design` 10.0.15,
-`EFCore.NamingConventions` 10.0.1, `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.12,
-`Microsoft.AspNetCore.Authentication.JwtBearer` 10.0.12, `Microsoft.Extensions.AI` 10.11.1 (stay on the 10.x line;
+`EFCore.NamingConventions` 10.0.1, `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.16,
+`Microsoft.AspNetCore.Authentication.JwtBearer` 10.0.16, `Microsoft.Extensions.AI` 10.11.1 (stay on the 10.x line;
 11.x pulls .NET 11-era extension packages), `OllamaSharp` 5.5.2, `PdfPig` 0.1.16, `DocumentFormat.OpenXml` 3.5.1,
 `Hangfire.AspNetCore` 1.8.25, `Hangfire.PostgreSql` 1.21.1, `Qdrant.Client` 1.20.0 (gRPC; matches the 1.20.2 server), `Newtonsoft.Json` 13.0.4 (direct reference ONLY to override
-Hangfire.Core's vulnerable 11.0.1 minimum in the test projects; NU1903). ASP.NET Core packages are pinned to **10.0.12** to match
-the installed runtime. Tests: `Microsoft.AspNetCore.Mvc.Testing` 10.0.12, `Testcontainers.PostgreSql` 4.17.0, `Testcontainers.Qdrant` 4.17.0,
+Hangfire.Core's vulnerable 11.0.1 minimum in the test projects; NU1903). ASP.NET Core packages were raised to **10.0.16** in 10.1 because of
+security advisories (GHSA-47j5-f64q-w7xc, GHSA-fq9x-gv3c-8fxr); the INSTALLED runtime is still 10.0.12, so the shared-framework
+parts stay unpatched until the 10.0.16 runtime is installed (user action). Tests: `Microsoft.AspNetCore.Mvc.Testing` 10.0.16, `Testcontainers.PostgreSql` 4.17.0, `Testcontainers.Qdrant` 4.17.0,
 `xunit.v3` 4.0.3, `xunit.runner.visualstudio` 4.0.1, `Microsoft.NET.Test.Sdk` 18.12.0,
 `Microsoft.Extensions.TimeProvider.Testing` 10.11.1 (unit tests).
 Frontend: React 19.3, React Router 8.5, Vite 8.4, TypeScript 7.0 (native tsc), oxlint. Use `SubmitEvent` (not the
@@ -192,6 +196,8 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunk 10.1: `dotnet test` 316/316 unchanged through the agent. Real model: product question streamed (36 deltas) with the
+`tool` event, as before.
 Chunk 9.4 / Phase 9 end: `dotnet test` 316/316; frontend build + lint clean. Browser E2E (scratchpad
 `e2e/tools-e2e.mjs`, real Chrome + real model) 14/14: store page, ticket checkbox, "Checking the order…" indicator, order
 answer, ticket created and reference told, "Creating a support ticket…" indicator, conversation Escalated, activity with masked
@@ -272,9 +278,14 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Phase 10 (needs the user's approval)
-Phase 9 is complete and summarised to the user. Phase 10 (AI agents with Microsoft Agent Framework, see the roadmap) starts
-only after the user approves it; then do 10.1–10.x one commit per chunk, as before.
+## Exact next task: Chunk 10.2 (Phase 10 approved)
+10.2: multi-step tool use in one turn (several different tools in sequence, e.g. check an order then open a ticket; round
+limit raised) and conversation MEMORY via an Agent Framework `AIContextProvider`: facts the system verified earlier in the
+conversation (verified order numbers, the ticket reference) go into the instructions; the order tool accepts an order
+already verified in this conversation without asking for the email again (needs a structured `ToolCall.Reference`).
+10.3: refund requests through `ApprovalRequiredAIFunction`: pre-checked, the paused agent session saved with a
+`RefundRequest`, approved/rejected by the business (approvals UI), then a Hangfire job resumes the agent and the reply is
+added to the conversation. Then phase-end E2E, cleanup, summary.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
@@ -292,7 +303,12 @@ only after the user approves it; then do 10.1–10.x one commit per chunk, as be
   "file saved" and "row inserted", or a failed file delete, can leave an orphaned file in `.data/uploads` (harmless; a
   cleanup job could sweep them). Processing jobs don't auto-retry (by design); users press Retry.
 - Hangfire dashboard is Development-only and local-only; production would need a real authorization filter.
-- Verify the current stable version of Microsoft Agent Framework when it is introduced (Phase 10).
+- Agent Framework: pinned to 1.28.0 because 1.29.0 requires Microsoft.Extensions.AI 11.0.1, which replaces core .NET 10
+  libraries (DependencyInjection/Logging abstractions, DiagnosticSource) with 11.0 builds. Upgrade together with .NET 11.
+- The installed ASP.NET Core runtime is 10.0.12; the 10.0.16 security patch for its shared framework (Identity) needs a
+  runtime install by the user.
+- Grounding with tools: in an account WITHOUT documents, qwen3.5:2b answered "Do you have a physical store?" with "Yes …
+  at [1]" (measured in 10.1; same prompt as 9.x, so not caused by the agent).
 - Prompt injection through documents: qwen3.5:2b can still follow instructions planted in a document when asked directly
   (measured in 7.2; 4B resists). Only the business can upload documents; the assistant has no tools.
 - Citations depend on the model: ~1 in 4 answers cites nothing (then customers see no sources); with no documents the 2B
