@@ -51,7 +51,10 @@ public sealed class PlaygroundController(IAssistantChatService chat) : Controlle
                 PlaygroundStreamEvent.Delta,
                 PlaygroundStreamEvent.Error,
                 s => PlaygroundStreamEvent.Done(
-                    s.Model, s.DurationMs, s.InputTokens, s.OutputTokens, ChatSource.MarkCited(prepared.Sources, s.Text))),
+                    s.Model, s.DurationMs, s.InputTokens, s.OutputTokens, ChatSource.MarkCited(prepared.Sources, s.Text)))
+            {
+                Tool = PlaygroundStreamEvent.ToolCall,   // the business sees the tool's real name too
+            },
             cancellationToken);
     }
 }
@@ -60,8 +63,9 @@ public sealed class PlaygroundController(IAssistantChatService chat) : Controlle
 public sealed record PlaygroundStreamEvent(
     string Type, string? Text = null, string? Message = null,
     string? Model = null, long? DurationMs = null, long? InputTokens = null, long? OutputTokens = null,
-    IReadOnlyList<ChatSource>? Sources = null)
+    IReadOnlyList<ChatSource>? Sources = null, string? Tool = null)
 {
+    public static PlaygroundStreamEvent ToolCall(string name) => new("tool", Text: ToolLabels.For(name), Tool: name);
     public static PlaygroundStreamEvent Delta(string text) => new("delta", Text: text);
     public static PlaygroundStreamEvent Error(string message) => new("error", Message: message);
     public static PlaygroundStreamEvent Done(

@@ -23,3 +23,16 @@ public static class ToolNames
     public const string CheckOrderStatus = "check_order_status";
     public const string CreateSupportTicket = "create_support_ticket";
 }
+
+// What the PEOPLE see while a tool runs ("Checking the order…" in the chat, labels on the conversation page): plain
+// words instead of function names, which are an implementation detail.
+public static class ToolLabels
+{
+    public static string For(string toolName) => toolName switch
+    {
+        ToolNames.SearchProducts => "Looking up products",
+        ToolNames.CheckOrderStatus => "Checking the order",
+        ToolNames.CreateSupportTicket => "Creating a support ticket",
+        _ => "Looking something up",
+    };
+}

@@ -35,6 +35,8 @@ export type StreamEvent<TDone> =
   | { type: 'delta'; text: string }
   | ({ type: 'done' } & TDone)
   | { type: 'error'; message: string }
+  // Phase 9: the model called a tool. text = a label ("Checking the order"); tool = its name (playground only).
+  | { type: 'tool'; text: string; tool?: string }
 
 // The streaming endpoint's "done" event: stats and the excerpts the model was given.
 export interface PlaygroundDone {

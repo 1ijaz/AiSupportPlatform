@@ -9,6 +9,12 @@ export interface ChatMessageView<TDone> {
   status?: 'streaming' | 'done' | 'stopped' | 'error'
   error?: string
   done?: TDone // the "done" event's payload (stats, sources)
+  tools?: ToolUse[] // tools the assistant used for this reply (Phase 9)
+}
+
+export interface ToolUse {
+  label: string
+  name?: string
 }
 
 // A chat conversation that streams replies: keeps the messages, passes the history to `stream` (the playground sends
@@ -51,6 +57,8 @@ export function useStreamingChat<TDone>(
     try {
       for await (const event of stream(history, controller.signal)) {
         if (event.type === 'delta') update(replyId, (m) => ({ ...m, content: m.content + event.text }))
+        else if (event.type === 'tool')
+          update(replyId, (m) => ({ ...m, tools: [...(m.tools ?? []), { label: event.text, name: event.tool }] }))
         else if (event.type === 'error') update(replyId, (m) => ({ ...m, status: 'error', error: event.message }))
         else update(replyId, (m) => ({ ...m, status: 'done', done: event }))
       }
@@ -74,4 +82,10 @@ export function useStreamingChat<TDone>(
     restore: (earlier: Omit<ChatMessageView<TDone>, 'id'>[]) =>
       setMessages(earlier.map((m) => ({ ...m, id: nextId.current++ }))),
   }
+}
+
+// What to show while a reply has no text yet: the latest tool at work ("Checking the order…"), else the fallback.
+export function waitingText(message: { tools?: ToolUse[] }, fallback: string) {
+  const tool = message.tools?.at(-1)
+  return tool ? `${tool.label}…` : fallback
 }

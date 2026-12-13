@@ -835,6 +835,24 @@ tools (Phase 9) will act within a conversation, and escalation will be set by th
   order with the order tool, asked "would you like me to create a ticket?", then created exactly one, with a sensible
   subject ("Damaged sole on order SS-10422") and a summary of the problem.
 
+### Chunk 9.4: Showing tool use
+- **Why show it:** a tool answer takes two model calls (~20 s here). "Checking the order…" turns a silent wait into visible
+  progress and tells the customer the answer comes from real data. The call itself is the signal: FunctionInvokingChatClient
+  streams the model's `FunctionCallContent` to us before running the tool, so the event costs nothing extra.
+- **Two audiences, two payloads:** customers get a plain label; the business (playground) also gets the tool's name; the
+  conversation page shows the audit entries (masked arguments, outcome, duration) and the ticket. Internals (function names,
+  arguments, raw results) never reach the anonymous client.
+- **Data beats rules for small models:** "never make up links" in the system prompt didn't stop qwen3.5:2b from inventing
+  tracking URLs (3 of 3 answers). The same sentence placed IN the tool result, next to the tracking number ("give it as plain
+  text: there is no tracking link"), fixed it (0 of 3). Instructions work best where the model is looking when it writes.
+
+### Phase 9 summary
+The assistant can now act on live data through tools: look up products, check an order (only with number + email, one
+answer for every mismatch, lockout after 3 failures), and hand a problem to a person with a ticket (opt-in, validated,
+idempotent, escalates the conversation). The platform, not the model, holds every boundary: tenant and conversation come
+from the server, arguments are validated like user input, results are filtered, and every call is audited with personal
+data masked. Phase 10 builds agents on top of this tool layer.
+
 ---
 
 ## Part E: Interview Notes
@@ -851,6 +869,9 @@ tools (Phase 9) will act within a conversation, and escalation will be set by th
 - *"How do you make an AI write action safe?"* Least privilege (enabled per assistant), validation in the domain, idempotency
   (a natural key such as one ticket per conversation, enforced by a unique index), results that tell the model how to
   recover, an audit trail, and side effects committed in one transaction.
+- *"How do you show tool progress in a streaming chat?"* Emit an event when the model requests a tool (the function call
+  arrives in the stream before the tool runs), map it to a user-facing label, and keep tool names/arguments server-side or
+  admin-only.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes
   views shareable and bookmarkable and gives Back/Forward for free; component state only for transient UI.
 - *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and

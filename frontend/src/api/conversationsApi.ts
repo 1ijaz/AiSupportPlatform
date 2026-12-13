@@ -1,4 +1,5 @@
 import { httpClient } from './httpClient'
+import type { TicketStatus } from './ticketsApi'
 
 // Mirrors Features/Conversations/ConversationContracts.cs (the business's view of customer conversations).
 
@@ -55,6 +56,25 @@ export interface ConversationFilters {
   pageSize?: number
 }
 
+// 9.4: what the assistant did in a conversation (audit log, arguments masked) and its ticket.
+export type ToolCallOutcome = 'Succeeded' | 'NotVerified' | 'Blocked' | 'InvalidArguments' | 'Repeated' | 'Failed'
+
+export interface ToolCallEntry {
+  id: string
+  toolName: string
+  label: string
+  outcome: ToolCallOutcome
+  summary: string | null
+  arguments: string
+  durationMs: number
+  createdAtUtc: string
+}
+
+export interface ConversationActivity {
+  toolCalls: ToolCallEntry[]
+  ticket: { id: string; reference: string; status: TicketStatus; subject: string } | null
+}
+
 const path = (id: string) => `/api/conversations/${encodeURIComponent(id)}`
 
 export const conversationsApi = {
@@ -67,4 +87,5 @@ export const conversationsApi = {
   changeStatus: (id: string, status: ConversationStatus) =>
     httpClient.put<ConversationSummary>(`${path(id)}/status`, { status }),
   delete: (id: string) => httpClient.delete(path(id)),
+  activity: (id: string, signal?: AbortSignal) => httpClient.get<ConversationActivity>(`${path(id)}/activity`, signal),
 }

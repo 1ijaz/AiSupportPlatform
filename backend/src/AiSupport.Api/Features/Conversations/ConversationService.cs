@@ -1,5 +1,6 @@
 using AiSupport.Api.Data;
 using AiSupport.Api.Domain;
+using AiSupport.Api.Features.Tools;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiSupport.Api.Features.Conversations;
@@ -10,6 +11,7 @@ public interface IConversationService
     Task<ConversationDetailResponse?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<ConversationSummaryResponse?> ChangeStatusAsync(Guid id, ConversationStatus status, CancellationToken cancellationToken);
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken);
+    Task<ConversationActivityResponse?> ActivityAsync(Guid id, CancellationToken cancellationToken);
 }
 
 // The BUSINESS's view of its customers' conversations (8.2). Like every admin feature, tenant isolation comes from the
@@ -65,6 +67,27 @@ public sealed class ConversationService(AppDbContext db) : IConversationService
             c.StartedAtUtc, c.LastMessageAtUtc, c.StatusChangedAtUtc,
             messages.Select(m => new ConversationMessageResponse(
                 m.Id, m.Sequence, m.Role, m.Content, m.Outcome, m.Sources, m.CreatedAtUtc)).ToList());
+    }
+
+    // 9.4: what the assistant DID in this conversation (tool calls from the audit log, oldest first) and its ticket.
+    public async Task<ConversationActivityResponse?> ActivityAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (!await db.Conversations.AnyAsync(c => c.Id == id, cancellationToken))
+            return null;
+
+        var calls = await db.ToolCalls.AsNoTracking()
+            .Where(t => t.ConversationId == id)
+            .OrderBy(t => t.CreatedAtUtc).ThenBy(t => t.Id)
+            .ToListAsync(cancellationToken);
+        var ticket = await db.SupportTickets.AsNoTracking()
+            .Where(t => t.ConversationId == id)
+            .Select(t => new ConversationTicketResponse(t.Id, t.Reference, t.Status, t.Subject))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return new ConversationActivityResponse(
+            calls.Select(t => new ToolCallResponse(t.Id, t.ToolName, ToolLabels.For(t.ToolName), t.Outcome, t.Summary,
+                t.Arguments, t.DurationMs, t.CreatedAtUtc)).ToList(),
+            ticket);
     }
 
     public async Task<ConversationSummaryResponse?> ChangeStatusAsync(

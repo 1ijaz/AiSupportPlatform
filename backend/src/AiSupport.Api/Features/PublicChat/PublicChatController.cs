@@ -133,6 +133,8 @@ public sealed class PublicChatController(
                         prepared.ToolContext.ConversationId = conversation.Id;   // before any tool runs
                         return new PublicChatEvent("start", ConversationId: conversation.Id, ConversationToken: newToken);
                     },
+                    // A label only ("Checking the order"): tool names and arguments are internals.
+                    Tool = name => new PublicChatEvent("tool", Text: ToolLabels.For(name)),
                     // However the stream ended, store what the customer saw.
                     Completed = result => SaveReplyAsync(conversation!, result, prepared.Sources),
                 },

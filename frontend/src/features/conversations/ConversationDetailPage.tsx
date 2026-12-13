@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
   conversationsApi,
+  type ConversationActivity,
   type ConversationDetail,
   type ConversationMessage,
   type ConversationStatus,
@@ -129,6 +130,8 @@ function ConversationDetailView({ id }: Readonly<{ id: string }>) {
       </div>
       {actionError && <ErrorMessage message={actionError} />}
 
+      <ActivityPanel id={id} reloadKey={reloadKey} />
+
       <div className="card transcript" aria-label="Transcript">
         {c.messages.map((m) => (
           <Message key={m.id} message={m} />
@@ -162,6 +165,60 @@ function Message({ message: m }: Readonly<{ message: ConversationMessage }>) {
       <div className="bubble-meta">
         {customer ? 'Customer' : 'Assistant'} · {new Date(m.createdAtUtc).toLocaleTimeString()}
       </div>
+    </div>
+  )
+}
+
+const toolOutcomeText: Record<string, string> = {
+  Succeeded: 'Done',
+  NotVerified: 'Not verified',
+  Blocked: 'Blocked',
+  InvalidArguments: 'Details missing',
+  Repeated: 'Repeated',
+  Failed: 'Failed',
+}
+
+// 9.4: what the assistant DID in this conversation: the tool calls from the audit log (customer emails masked) and the
+// support ticket it created. Hidden when there's nothing to show, or if it can't load (the transcript matters more).
+function ActivityPanel({ id, reloadKey }: Readonly<{ id: string; reloadKey: number }>) {
+  const [loaded, setLoaded] = useState<{ key: string; activity: ConversationActivity } | null>(null)
+  const key = `${id}:${reloadKey}`
+
+  useEffect(() => {
+    const controller = new AbortController()
+    conversationsApi
+      .activity(id, controller.signal)
+      .then((activity) => setLoaded({ key: `${id}:${reloadKey}`, activity }))
+      .catch(() => {
+        // Optional panel: stays hidden.
+      })
+    return () => controller.abort()
+  }, [id, reloadKey])
+
+  const activity = loaded?.key === key ? loaded.activity : null
+  if (!activity || (activity.toolCalls.length === 0 && !activity.ticket)) return null
+
+  return (
+    <div className="card activity" aria-label="Assistant activity">
+      <h2>Assistant activity</h2>
+      {activity.ticket && (
+        <p>
+          Support ticket <strong>{activity.ticket.reference}</strong> ({activity.ticket.status}): {activity.ticket.subject}{' '}
+          · <Link to="/tickets">Tickets</Link>
+        </p>
+      )}
+      <ul className="activity-list">
+        {activity.toolCalls.map((t) => (
+          <li key={t.id}>
+            <span className="muted small">{new Date(t.createdAtUtc).toLocaleTimeString()}</span> <strong>{t.label}</strong>{' '}
+            <span className={`badge badge-outcome-${t.outcome.toLowerCase()}`}>{toolOutcomeText[t.outcome] ?? t.outcome}</span>
+            {t.summary && <span> · {t.summary}</span>}
+            <div className="muted small">
+              <code>{t.toolName}</code> <code>{t.arguments}</code> · {t.durationMs} ms
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

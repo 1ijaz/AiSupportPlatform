@@ -62,6 +62,13 @@ public static class ChatStreaming
                 foreach (var u in update.Contents.OfType<UsageContent>())
                     usage = u.Details;   // the final update carries the token counts
 
+                // Phase 9: the model asked for a tool. FunctionInvokingChatClient passes the call through to us before it
+                // runs the tool, so the client can show "Checking the order…" during the wait (a tool answer takes two
+                // model calls, ~15–25 s on this CPU).
+                if (events.Tool is not null)
+                    foreach (var call in update.Contents.OfType<FunctionCallContent>())
+                        yield return new SseItem<TEvent>(events.Tool(call.Name));
+
                 if (!string.IsNullOrEmpty(update.Text))
                 {
                     text.Append(update.Text);
@@ -116,6 +123,9 @@ public sealed record ChatEventFactory<TEvent>(
 
     // Optional: runs when the stream ends for ANY reason (done, failed, client gone), with the text generated so far.
     public Func<ChatStreamResult, Task>? Completed { get; init; }
+
+    // Optional: the model called a tool (its name); the endpoint decides what to tell its client.
+    public Func<string, TEvent>? Tool { get; init; }
 }
 
 public enum ChatStreamOutcome { Completed, Failed, Cancelled }

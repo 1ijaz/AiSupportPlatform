@@ -325,3 +325,11 @@ button.danger { color: var(--error-text); border-color: var(--error-text); backg
 /* Tickets page */
 .badge-test { background: var(--border); color: var(--muted); }
 .ticket-description { white-space: pre-wrap; margin: 0.25rem 0; font-size: 0.9em; }
+
+/* Assistant activity on the conversation page (9.4) */
+.activity h2 { margin-top: 0; font-size: 1.05rem; }
+.activity-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.activity-list code { font-size: 0.85em; word-break: break-all; }
+.badge-outcome-succeeded { background: var(--success-bg); color: var(--success-text); }
+.badge-outcome-notverified, .badge-outcome-blocked, .badge-outcome-failed { background: var(--error-bg); color: var(--error-text); }
+.badge-outcome-invalidarguments, .badge-outcome-repeated { background: var(--border); color: var(--muted); }

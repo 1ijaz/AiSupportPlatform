@@ -52,3 +52,12 @@ public sealed record ConversationMessageResponse(
     DateTimeOffset CreatedAtUtc);
 
 public sealed record ChangeStatusRequest([Required] ConversationStatus? Status);
+
+// 9.4: the assistant's tool use in one conversation, from the audit log. Arguments are already masked (emails).
+public sealed record ConversationActivityResponse(IReadOnlyList<ToolCallResponse> ToolCalls, ConversationTicketResponse? Ticket);
+
+public sealed record ToolCallResponse(
+    Guid Id, string ToolName, string Label, ToolCallOutcome Outcome, string? Summary, string Arguments, int DurationMs,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record ConversationTicketResponse(Guid Id, string Reference, TicketStatus Status, string Subject);

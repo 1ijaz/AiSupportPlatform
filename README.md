@@ -211,3 +211,5 @@ Every tool call is recorded in an audit table (`tool_calls`, emails masked).
 it collects the customer's name, email and problem, creates a ticket (reference like `T-7K3QX9`, one per conversation) and
 marks the conversation **Escalated**. The **Tickets** page lists them (status filter, Open / In progress / Closed, link to
 the conversation, reply by email). Tickets from the playground are marked "Test".
+While a tool runs, the chat shows what's happening ("Checking the order…"); the playground lists the tools used, and each
+conversation page shows the **Assistant activity**: every tool call (masked arguments, outcome, duration) and its ticket.

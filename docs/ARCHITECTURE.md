@@ -104,7 +104,8 @@ frontend/src/
   Business/assistant/conversation come from the server (`ToolContext`), never from the model. Order lookups need the order
   number AND the email (one identical answer for any mismatch; 3 failures lock the conversation out). Every call is audited
   in `tool_calls` with emails masked. Write tools are opt-in per assistant (`CanCreateTickets`), validated by the entity,
-  idempotent (one ticket per conversation, unique index) and audited like the rest.
+  idempotent (one ticket per conversation, unique index) and audited like the rest. Customers see only a label while a
+  tool runs ("Checking the order"), never tool names or arguments.
 - System prompts / internal instructions are never returned to the public chat endpoint.
 - Uploads: size limits (413), extension allow-list + magic-byte checks (client Content-Type ignored), stored outside the web root under generated per-business names with a path-traversal guard; extraction limits (pages, characters, zip-bomb guard).
 - Retrieved document text is treated as **untrusted data** in prompts (prompt-injection awareness).

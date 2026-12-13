@@ -49,7 +49,7 @@ public sealed class OrderTools(AppDbContext db)
         if (order is null || order.CustomerEmail != Order.NormalizeEmail(email))
             return OrderStatusResult.Refused(NotVerifiedMessage, ToolCallOutcome.NotVerified, $"Order {number}: not verified");
 
-        return new OrderStatusResult(true, "Order found. Share only these details with the customer.", ToInfo(order))
+        return new OrderStatusResult(true, "Order found. Share only these details with the customer. Give the tracking number as plain text: there is no tracking link, never make one up.", ToInfo(order))
         {
             Outcome = ToolCallOutcome.Succeeded,
             Summary = $"Order {order.OrderNumber}: {order.Status}",

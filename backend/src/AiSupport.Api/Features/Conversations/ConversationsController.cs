@@ -27,6 +27,16 @@ public sealed class ConversationsController(IConversationService conversations) 
         return conversation is null ? NotFound() : Ok(conversation);
     }
 
+    // GET /api/conversations/{id}/activity: the tool calls the assistant made (arguments masked) and the ticket, if any
+    [HttpGet("{id:guid}/activity")]
+    [ProducesResponseType<ConversationActivityResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ConversationActivityResponse>> Activity(Guid id, CancellationToken cancellationToken)
+    {
+        var activity = await conversations.ActivityAsync(id, cancellationToken);
+        return activity is null ? NotFound() : Ok(activity);
+    }
+
     // PUT /api/conversations/{id}/status {"status":"Resolved"}: a sub-resource, so changing the status can't touch
     // anything else (the transcript is the customer's and the assistant's, not editable).
     [HttpPut("{id:guid}/status")]

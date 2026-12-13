@@ -12,7 +12,7 @@ import {
 import type { StreamEvent } from '../../api/playgroundApi'
 import { Spinner } from '../../components/StatusMessage'
 import { SourceList } from './SourceList'
-import { useStreamingChat, type ChatMessageView } from './useStreamingChat'
+import { useStreamingChat, waitingText, type ChatMessageView } from './useStreamingChat'
 
 // The page CUSTOMERS see: /chat/:publicKey. Standalone (no admin header or sign-in), so a business can share the link
 // or, later, embed it as a widget. It talks to the anonymous public chat API; nothing about the business's setup
@@ -178,7 +178,7 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
           <div className="bubble bubble-assistant">{assistant.welcomeMessage}</div>
           {chat.messages.map((m) => (
             <div key={m.id} className={`bubble bubble-${m.role}${m.status === 'error' ? ' bubble-error' : ''}`}>
-              {m.content || (m.status === 'streaming' ? <span className="typing">Typing…</span> : null)}
+              {m.content || (m.status === 'streaming' ? <span className="typing">{waitingText(m, 'Typing…')}</span> : null)}
               {m.status === 'streaming' && m.content && <span className="cursor" aria-hidden="true" />}
               {m.status === 'stopped' && <div className="bubble-meta">Stopped.</div>}
               {m.status === 'error' && <div className="bubble-meta">⚠ {m.error}</div>}
