@@ -63,6 +63,9 @@ AiSupportPlatform/
 
 ## Quick start
 
+> **New here?** [docs/RUNNING.md](docs/RUNNING.md) is the step-by-step guide: prerequisites, one-time setup, starting
+> the app, a guided tour of every feature, tests and troubleshooting.
+
 After the one-time setup below, one command checks PostgreSQL, Docker/Qdrant, Ollama (and its two models) and the
 user-secrets, starts Qdrant and Ollama if they're down, then opens the API and the frontend in their own windows:
 
@@ -279,6 +282,7 @@ knowledge base. Charts are hand-made SVG/CSS (no chart library), in light and da
 
 | Document | What's in it |
 |---|---|
+| [docs/RUNNING.md](docs/RUNNING.md) | How to install, set up, start and try the application; troubleshooting |
 | [docs/PROJECT-ROADMAP.md](docs/PROJECT-ROADMAP.md) | The 12 phases and every chunk, with the log of what each commit did |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the backend and frontend are organised, the data model, AI pipeline, design decisions |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, protections and their tests, accepted risks, deployment checklist |
