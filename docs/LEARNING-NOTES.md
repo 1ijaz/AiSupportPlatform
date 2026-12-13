@@ -924,6 +924,18 @@ data masked. Phase 10 builds agents on top of this tool layer.
 - **Loading without flicker:** while another period loads, the previous figures stay on screen, dimmed.
 - **One request, one filter:** the period scopes everything on the page, so all numbers agree.
 
+### Chunk 12.1: Integration-test review (tenant isolation & auth)
+- **Test the inventory, not a list you remember:** `EndpointDataSource` lists every endpoint the app really maps,
+  with its metadata (`IAllowAnonymous`, HTTP methods). Comparing the anonymous ones to an allowlist means a new public
+  endpoint can't slip in unnoticed, and "every other one returns 401" covers routes nobody wrote a test for.
+- **Authorization runs before model binding:** an anonymous request with a nonsense body and random ids still gets 401,
+  never a 400 or 404 that would leak how the endpoint works.
+- **IDOR (insecure direct object reference):** the classic multi-tenant bug is "I changed the id in the URL and saw
+  someone else's data". The test signs in as a real second business and replays every id-based route. 404 (not 403)
+  is the right answer: it doesn't even confirm the id exists. The tenant query filter makes this hold by default,
+  because `SingleOrDefault(x => x.Id == id)` simply finds nothing.
+- **Check the side effects, too:** a 404 is only half the proof; the test also reads A's rows afterwards.
+
 ---
 
 ## Part E: Interview Notes
@@ -954,6 +966,9 @@ data masked. Phase 10 builds agents on top of this tool layer.
   state in a background job with the decision, re-checking preconditions when the action finally runs.
 - *"How do you build per-day analytics for users in different time zones?"* Store UTC; take the user's zone/offset as input;
   compute the period from their local midnight; group by the shifted timestamp's date in SQL; zero-fill missing days.
+- *"How do you test that a multi-tenant API doesn't leak data?"* Sign in as a second tenant and replay every
+  id-based route with the first tenant's ids (expect 404 and unchanged data); enumerate all endpoints from the router
+  so the "requires auth" check covers routes added later; also test lists and aggregates, not only lookups by id.
 - *"How do you make a chart accessible?"* Don't rely on color alone (labels, legend, icons), meet contrast against the real
   background, make hover details reachable by keyboard, and offer the same data as a table.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes

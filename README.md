@@ -159,6 +159,11 @@ dotnet test --project tests/AiSupport.IntegrationTests
 Integration tests need **Docker Desktop running**: they start a throwaway `postgres:18` container (Testcontainers),
 so they never touch your dev database.
 
+The `Security/` integration tests guard the two most important rules automatically: an **endpoint inventory** reads
+every route from ASP.NET Core's routing and fails if an endpoint is anonymous without being on a reviewed allowlist (or
+answers anything but 401 without a token), and a **cross-tenant test** has a second business try every id-based route
+with the first business's ids (each must be a 404, with nothing changed).
+
 ### Frontend (React + Vite)
 
 First time only: `cd frontend` then `npm install`.

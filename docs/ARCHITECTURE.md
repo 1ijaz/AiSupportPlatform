@@ -99,7 +99,10 @@ frontend/src/
 
 ## 5. Security Principles (applied from Phase 2 onward)
 
-- Every admin endpoint requires JWT; tenant is taken from the **token**, never from request bodies.
+- Every admin endpoint requires JWT; tenant is taken from the **token**, never from request bodies. A fallback
+  authorization policy makes "signed in" the default; anonymous endpoints opt out explicitly and are pinned by an
+  automatic test (`Security/EndpointInventoryTests`), as is "another business gets 404 on every id"
+  (`Security/CrossTenantAccessTests`).
 - Vector search is always filtered by `business_id`, so the AI can never "see" another tenant's documents.
 - AI tools (Phase 9) are typed C# methods with validated arguments. The AI *requests* an action; the backend decides whether to do it.
   Business/assistant/conversation come from the server (`ToolContext`), never from the model. Order lookups need the order

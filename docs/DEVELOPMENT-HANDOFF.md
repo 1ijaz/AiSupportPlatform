@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-13 · **Last completed chunk:** 11.2 (Phase 11 complete) · **Next:** Phase 12, awaiting the user's approval
+**Last updated:** 2026-12-13 · **Last completed chunk:** 12.1 · **Next chunk:** 12.2 (Phase 12 approved as a whole: do all chunks, commit each)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -42,12 +42,13 @@ Chunk 10.2: multi-step tool use (up to 3 steps per answer) and conversation memo
 Chunk 10.3: human-in-the-loop refunds (`request_refund` pauses the agent; Approvals page; `RefundResumeJob` resumes it).
 Chunk 11.1: analytics API (`GET /api/analytics/overview`).
 Chunk 11.2: dashboard UI on the home page (`features/dashboard/`).
+Chunk 12.1: security integration tests (`tests/AiSupport.IntegrationTests/Security/`).
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 `83729e8`, 10.2 `861adc1`, 10.3 `807d29c`. Phase 11: 11.1 `ca5cb7b`, 11.2 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 `83729e8`, 10.2 `861adc1`, 10.3 `807d29c`. Phase 11: 11.1 `ca5cb7b`, 11.2 `f4a9fcf`. Phase 12: 12.1 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -112,7 +113,7 @@ a dummy hash check (timing); register inserts business + user in ONE `SaveChange
 Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup and the public chat's assistant lookup by key
 (both justified in comments). Rate limits: `/api/auth/*` 10/min per IP, public chat messages 10/min per IP.
 
-### Tests, 338 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
+### Tests, 345 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
 - `tests/AiSupport.UnitTests` (no Docker): `Domain/BusinessTests`, `Domain/AssistantTests`, `Auth/JwtTokenServiceTests`
   (`FakeTimeProvider`), `TenantContextTests` (incl. `RunAs`), `AI/SystemPromptBuilderTests`, `AI/ErrorTranslatingChatClientTests`,
   `KnowledgeBase/TextExtractorTests` (real PDFs via PdfPig's `PdfDocumentBuilder`, real DOCX via Open XML SDK),
@@ -127,6 +128,14 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
   (deterministic bag-of-words hashing, `[fail]` → AI unavailable, records inputs); `Ai:OllamaEndpoint` points at a closed port.
   `api.CreateTenantScope(businessId)` = DI scope with `TenantContext.RunAs`; `Infrastructure/KnowledgeBaseHelpers` (create
   assistant, upload text, wait until Ready).
+  12.1 `Security/EndpointInventoryTests`: reads ALL `RouteEndpoint`s from `EndpointDataSource`; the anonymous set must equal
+  a reviewed allowlist (auth register/login, system info/throw, 3 public chat routes, /health, /health/live; OpenAPI,
+  Scalar and Hangfire are Development-only so absent in Testing); every other endpoint (route params → random Guids,
+  POST/PUT with `{}`) must answer 401 without a token; a garbage token → 401. `Security/CrossTenantAccessTests`: business A
+  gets an assistant, document, conversation, ticket and pending refund (via the fake-model tool markers); business B tries
+  17 id-based routes (assistant CRUD, playground, documents, knowledge search, conversations, ticket status, refund
+  approve/reject) → each must be 404; A's rows unchanged; B's lists/analytics empty and B's store wipe leaves A's orders;
+  B's public key + A's conversation id refused.
   Suites: Auth, Businesses, Assistants, Validation, Tenancy (isolation + write guard), Chat (playground incl. SSE),
   KnowledgeBase (upload validation/limits/isolation; processing end to end with the REAL Hangfire server inside the test
   host, polling until Ready/Failed). `Storage:RootPath` = a temp folder deleted on dispose; `Infrastructure/TestFiles` builds
@@ -220,6 +229,8 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunk 12.1: `dotnet test` 345/345; the 7 new Security tests passed on the first full run of the inventory (the
+anonymous set already matched the allowlist and every id-based route already answered 404 cross-tenant).
 Chunk 11.2: `tsc -b` and oxlint clean; `dotnet test` 338/338. Browser E2E (`dashboard-e2e.mjs`, real model) 14/14: empty
 account (zeros, chart drawn), after 2 conversations + 1 escalation: KPIs, previous-period text, needs-attention link,
 outcomes, assistant bar, tools table, end labels, hover tooltip with all series, keyboard ←, 30-row table, 7-day period
@@ -318,10 +329,10 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Phase 12 (Testing, Security & Documentation), after the user approves it
-Phase 11 is complete. Ask the user to approve Phase 12 before starting: 12.1 integration-test review (tenant isolation,
-auth), 12.2 security pass (prompt injection, uploads, authorization, rate limits, CORS), 12.3 final documentation and a
-one-command dev startup script.
+## Exact next task: Chunk 12.2 (security pass)
+Review prompt-injection handling, upload hardening, authorization, rate limits (login brute force) and CORS; add
+security headers; run `dotnet list package --vulnerable` and `npm audit`; write `docs/SECURITY.md` with findings and
+fixes; add tests. Then 12.3 (one-command dev startup script + final docs), then the phase-end E2E, cleanup and summary.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
