@@ -203,6 +203,7 @@ builder.Services.AddScoped<IConversationStore, ConversationStore>();
 builder.Services.AddScoped<IConversationService, ConversationService>();
 builder.Services.AddScoped<ProductTools>();
 builder.Services.AddScoped<OrderTools>();
+builder.Services.AddScoped<TicketTools>();
 builder.Services.AddScoped<ToolInvoker>();
 builder.Services.AddScoped<IAssistantToolbox, AssistantToolbox>();
 

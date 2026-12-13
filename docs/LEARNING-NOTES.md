@@ -816,6 +816,25 @@ tools (Phase 9) will act within a conversation, and escalation will be set by th
   Succeeded, 3 NotVerified), with no hint about which detail was wrong. The model still built a ups.com link from the
   tracking number: small models follow "never" rules unreliably, which is why the security lives in the tool, not the prompt.
 
+### Chunk 9.3: A tool that writes (support tickets)
+- **Read vs write tools:** a lookup that goes wrong shows wrong text; a write that goes wrong leaves wrong DATA (and work for
+  people). So the write tool is **opt-in per assistant** (`CanCreateTickets`, off by default: least privilege), validated by the
+  entity (the model may send half the details or junk), and **idempotent**: one ticket per conversation, a second call
+  returns the first reference. The unique (filtered) index on `conversation_id` is the backstop if two calls race.
+- **Errors as instructions:** a refused call returns what to do next ("ask the customer for: their name, a valid email
+  address"), not an exception. The model can recover in the same answer; nothing is guessed. Things the model writes itself
+  (the subject) are repaired, not refused.
+- **One transaction for the side effects:** the ticket and the conversation's Escalated status are saved together, so the
+  Conversations page and the Tickets page never disagree.
+- **Data lifetime:** tickets are the business's work items, so they outlive the assistant and the conversation
+  (`ON DELETE SET NULL`), while audit rows and messages go with the conversation (`CASCADE`). Deciding this per table is
+  part of the design, not an afterthought.
+- **References:** random from an alphabet without 0/O/1/I/L ("T-7K3QX9"): no counter race, reveals nothing about volume, and
+  can be read out on the phone.
+- **Measured with qwen3.5:2b** (one customer conversation): asked for name and email before doing anything, verified the
+  order with the order tool, asked "would you like me to create a ticket?", then created exactly one, with a sensible
+  subject ("Damaged sole on order SS-10422") and a summary of the problem.
+
 ---
 
 ## Part E: Interview Notes
@@ -829,6 +848,9 @@ tools (Phase 9) will act within a conversation, and escalation will be set by th
   IP, return only customer-safe fields, and audit each lookup with personal data masked.
 - *"Where do you put cross-cutting logic for tool calls?"* In one invocation hook (here `FunctionInvoker`) rather than in each
   tool: auditing, timing, repeat guards and error handling then apply to every tool, including future ones.
+- *"How do you make an AI write action safe?"* Least privilege (enabled per assistant), validation in the domain, idempotency
+  (a natural key such as one ticket per conversation, enforced by a unique index), results that tell the model how to
+  recover, an audit trail, and side effects committed in one transaction.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes
   views shareable and bookmarkable and gives Back/Forward for free; component state only for transient UI.
 - *"Offset vs keyset pagination?"* OFFSET/LIMIT is simple and allows jumping to page N but gets slower deep into a table and

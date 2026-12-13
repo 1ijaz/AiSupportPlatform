@@ -26,7 +26,9 @@ public sealed record AssistantRequest(
     [StringLength(Assistant.SystemInstructionsMaxLength, ErrorMessage = "System prompt can be at most {1} characters.")]
     string SystemInstructions,
 
-    bool IsActive);
+    bool IsActive,
+
+    bool CanCreateTickets = false);   // optional in JSON: older clients leave the ticket tool off
 
 // List view: just enough for a table. SystemInstructions can be long, so it's left out.
 public sealed record AssistantSummaryResponse(
@@ -41,6 +43,7 @@ public sealed record AssistantResponse(
     string WelcomeMessage,
     string SystemInstructions,
     bool IsActive,
+    bool CanCreateTickets,
     string PublicKey,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc);

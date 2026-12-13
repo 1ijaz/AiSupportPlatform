@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phase 9 in progress: 9.1 done (tool infrastructure with `FunctionInvokingChatClient`, store data, product lookup tool), 9.2 done (orders, verified order-status tool, tool-call audit). Next: **9.3** support tickets.
+**Current status:** Phase 9 in progress: 9.1 done (tool infrastructure with `FunctionInvokingChatClient`, store data, product lookup tool), 9.2 done (orders, verified order-status tool, tool-call audit), 9.3 done (support tickets). Next: **9.4** tool-use indicators + audit view.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -67,7 +67,7 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 ## Phase 9: AI Function Calling
 - ✅ 9.1 Concept + first read-only tool (product info) with `AIFunction` + `FunctionInvokingChatClient`; tenant-scoped
 - ✅ 9.2 Sample `Order` data + "check order status" tool with customer verification (+ the tool-call audit table, needed to limit failed verification attempts)
-- ⬜ 9.3 `SupportTicket` entity + "create support ticket" tool (write action, validated)
+- ✅ 9.3 `SupportTicket` entity + "create support ticket" tool (write action, validated)
 - ⬜ 9.4 Tool-call audit view + UI indicator when a tool was used
 
 ## Phase 10: AI Agents (Microsoft Agent Framework)
@@ -125,4 +125,5 @@ Each chunk is sized to be implemented, explained, and tested in one session, and
 | 8.2 | 2026-12-12 | `/api/conversations`: filters, paging, transcript, status, delete (`9cfcd4a`) |
 | 8.3 | 2026-12-12 | Admin Conversations UI: list with URL filters and pager, detail with outcomes, sources and status actions |
 | 9.1 | 2026-12-13 | Tools per request (`IAssistantToolbox`, `FunctionInvokingChatClient`, max 3 rounds, repeated-call guard); `Product` + Store data page with sample data; `search_products` (`a3ed956`) |
-| 9.2 | 2026-12-13 | `Order` sample data + Orders table; `check_order_status` (number AND email, identical mismatch answer, 3-failure lockout per conversation); `ToolCall` audit via `ToolInvoker` (masked arguments, outcome, duration) |
+| 9.2 | 2026-12-13 | `Order` sample data + Orders table; `check_order_status` (number AND email, identical mismatch answer, 3-failure lockout per conversation); `ToolCall` audit via `ToolInvoker` (masked arguments, outcome, duration) (`d99c114`) |
+| 9.3 | 2026-12-13 | `SupportTicket` + `create_support_ticket` (opt-in per assistant, validated, one per conversation, escalates); `/api/tickets` + Tickets page |

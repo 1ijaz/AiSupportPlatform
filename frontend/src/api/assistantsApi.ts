@@ -14,6 +14,7 @@ export interface AssistantRequest {
   welcomeMessage: string
   systemInstructions: string
   isActive: boolean
+  canCreateTickets: boolean
 }
 
 export interface AssistantSummary {
@@ -27,6 +28,7 @@ export interface AssistantSummary {
 export interface Assistant extends AssistantSummary {
   welcomeMessage: string
   systemInstructions: string
+  canCreateTickets: boolean
   publicKey: string
   createdAtUtc: string
 }

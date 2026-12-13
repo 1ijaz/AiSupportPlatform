@@ -39,6 +39,10 @@ public sealed class Assistant : ITenantOwned
     // New assistants start as drafts: going live is a deliberate step.
     public bool IsActive { get; private set; }
 
+    // May the AI create support tickets (Phase 9)? Off by default: a tool that WRITES data is something the business
+    // switches on deliberately (least privilege). Read-only tools are offered whenever there is data to read.
+    public bool CanCreateTickets { get; private set; }
+
     // Unguessable id customers use to reach this assistant without logging in (Phase 7 chat link/widget).
     // Not a secret like a password (it will appear in web pages), but random so it can't be enumerated.
     public string PublicKey { get; private set; } = NewPublicKey();
@@ -48,10 +52,11 @@ public sealed class Assistant : ITenantOwned
 
     // INVARIANTS (Chunk 3.4): every value is trimmed and validated here, so an Assistant can't hold
     // invalid data no matter which code creates or changes it. Field names match the request DTO.
-    public Assistant(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive = false)
+    public Assistant(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive = false,
+        bool canCreateTickets = false)
     {
         Name = WelcomeMessage = SystemInstructions = "";
-        Apply(name, description, welcomeMessage, systemInstructions, isActive);
+        Apply(name, description, welcomeMessage, systemInstructions, isActive, canCreateTickets);
     }
 
     // For EF Core when loading rows: data already in the database is not re-validated on read.
@@ -60,14 +65,16 @@ public sealed class Assistant : ITenantOwned
         Name = WelcomeMessage = SystemInstructions = "";
     }
 
-    public void Update(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive)
+    public void Update(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive,
+        bool canCreateTickets = false)
     {
-        Apply(name, description, welcomeMessage, systemInstructions, isActive);
+        Apply(name, description, welcomeMessage, systemInstructions, isActive, canCreateTickets);
         UpdatedAtUtc = DateTimeOffset.UtcNow;
     }
 
     // Validate EVERYTHING first, then assign: a failed update must not leave the entity half-changed.
-    private void Apply(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive)
+    private void Apply(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive,
+        bool canCreateTickets)
     {
         var validName = DomainText.Required(name, "Name", "Name", NameMaxLength, NameMinLength);
         var validDescription = DomainText.Optional(description, "Description", "Description", DescriptionMaxLength);
@@ -80,6 +87,7 @@ public sealed class Assistant : ITenantOwned
         WelcomeMessage = validWelcome;
         SystemInstructions = validInstructions;
         IsActive = isActive;
+        CanCreateTickets = canCreateTickets;
     }
 
     // 128 bits from a cryptographic RNG: guessing a valid key is practically impossible.

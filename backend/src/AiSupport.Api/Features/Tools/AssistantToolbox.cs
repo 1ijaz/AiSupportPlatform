@@ -19,7 +19,8 @@ public interface IAssistantToolbox
     Task<IReadOnlyList<AITool>> CreateToolsAsync(ToolContext context, CancellationToken cancellationToken);
 }
 
-public sealed class AssistantToolbox(AppDbContext db, ProductTools products, OrderTools orders) : IAssistantToolbox
+public sealed class AssistantToolbox(AppDbContext db, ProductTools products, OrderTools orders,
+    TicketTools tickets) : IAssistantToolbox
 {
     public async Task<IReadOnlyList<AITool>> CreateToolsAsync(ToolContext context, CancellationToken cancellationToken)
     {
@@ -35,6 +36,16 @@ public sealed class AssistantToolbox(AppDbContext db, ProductTools products, Ord
                  [Description(OrderTools.EmailDescription)] string email,
                  CancellationToken ct) => orders.CheckStatusAsync(context, orderNumber, email, ct),
                 Options(ToolNames.CheckOrderStatus, OrderTools.Description)));
+
+        // A WRITE tool: only if the business switched it on for this assistant.
+        if (await db.Assistants.AnyAsync(a => a.Id == context.AssistantId && a.CanCreateTickets, cancellationToken))
+            tools.Add(AIFunctionFactory.Create(
+                ([Description(TicketTools.NameDescription)] string customerName,
+                 [Description(TicketTools.EmailDescription)] string email,
+                 [Description(TicketTools.SubjectDescription)] string subject,
+                 [Description(TicketTools.ProblemDescription)] string description,
+                 CancellationToken ct) => tickets.CreateAsync(context, customerName, email, subject, description, ct),
+                Options(ToolNames.CreateSupportTicket, TicketTools.Description)));
 
         return tools;
     }

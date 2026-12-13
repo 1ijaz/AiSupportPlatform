@@ -21,4 +21,5 @@ public static class ToolNames
 {
     public const string SearchProducts = "search_products";
     public const string CheckOrderStatus = "check_order_status";
+    public const string CreateSupportTicket = "create_support_ticket";
 }

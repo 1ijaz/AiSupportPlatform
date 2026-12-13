@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-13 · **Last completed chunk:** 9.2 · **Next chunk:** 9.3 (Phase 9 approved as a whole: do all chunks, commit each)
+**Last updated:** 2026-12-13 · **Last completed chunk:** 9.3 · **Next chunk:** 9.4 (Phase 9 approved as a whole: do all chunks, commit each)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -35,12 +35,13 @@ Chunk 8.2: `/api/conversations` for the business: list (filters, paging), transc
 admin **Conversations** pages.
 Chunk 9.1: AI function calling: `search_products` tool over the business's `Product` catalog (Store data page, sample data).
 Chunk 9.2: `check_order_status` (order number AND email) over sample `Order`s; every tool call audited in `tool_calls`.
+Chunk 9.3: `create_support_ticket` (opt-in per assistant) creates a `SupportTicket` and escalates the conversation; Tickets page.
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -72,8 +73,10 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.
 | `Features/Conversations/` (admin) | `ConversationsController` `/api/conversations`: GET list (`ConversationListQuery`: assistantId, status, q ≤ 100 (ILIKE on preview, `%`/`_` escaped), page ≥ 1, pageSize 1–100 default 20) → `PagedResponse<ConversationSummaryResponse>` (last activity desc, then id desc); GET `{id}` → `ConversationDetailResponse` (messages with role, outcome, full `MessageSource`s); PUT `{id}/status` `ChangeStatusRequest` → summary; DELETE `{id}` → 204 (`ExecuteDeleteAsync`, messages cascade). `ConversationService` (scoped) |
 | `Domain/Product.cs` | `ITenantOwned`; Sku ≤ 50 (unique per business), Name ≤ 200, Description ≤ 1000, Price decimal(10,2) ≥ 0 (rounded to cents), Currency 3 uppercase letters, StockQuantity ≥ 0; `Availability` (InStock / LowStock ≤ 5 / OutOfStock, not mapped). Config: `Data/Configurations/StoreConfigurations.cs`; migration `AddProducts` |
 | `Domain/Order.cs`, `Domain/ToolCall.cs` | `Order` (`ITenantOwned`): OrderNumber ≤ 20 normalized (trim, no "#", uppercase; unique per business), CustomerEmail lowercased, Status Processing/Shipped/Delivered/Cancelled, `Items` jsonb (`OrderItem(Sku, Name, Quantity, UnitPrice)`), Total computed, ETA/carrier/tracking; fluent `Ship`/`Deliver`/`Cancel`/`ExpectBy`. `ToolCall` (`ITenantOwned`): assistant, conversation?, channel, tool name, masked Arguments ≤ 2000, `ToolCallOutcome` (Succeeded/NotVerified/Blocked/InvalidArguments/Repeated/Failed), Summary ≤ 500, DurationMs; cascades with assistant and conversation. Migration `AddOrdersAndToolCalls` |
+| `Domain/SupportTicket.cs` | `ITenantOwned`; random Reference "T-" + 6 of `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (unique per business), AssistantId?/ConversationId? (SetNull: tickets outlive both; unique filtered index on ConversationId = one per conversation), Channel, CustomerName ≤ 100, CustomerEmail lowercased + `IsValidEmail` ([EmailAddress] + no spaces + dotted domain), Subject 3–150, Description 10–2000, `TicketStatus` Open/InProgress/Closed, `ChangeStatus`. `Assistant.CanCreateTickets` (default false; optional in `AssistantRequest`). Migration `AddSupportTickets` |
+| `Features/Tickets/TicketsController.cs` | `/api/tickets`: GET `?status=` (newest first, max 200, with assistant name), PUT `{id}/status` (404 for other tenants) |
 | `Features/Store/` | `StoreController` `/api/store`: GET `products` (by name), GET `orders` (newest first), POST `sample-data` (204; 409 if products or orders exist), DELETE `data` (204, products and orders). `SampleStoreData`: 8 fictional Stride Shoes products in USD + 6 orders (e.g. SS-10421 / alex.morgan@example.com, shipped) |
-| `Features/Tools/` | `ToolContext` (AssistantId, Channel Playground/CustomerChat, settable ConversationId) + `ToolNames`; `IAssistantToolbox`/`AssistantToolbox` (scoped; creates the request's `AIFunction`s via `AIFunctionFactory.Create`; `search_products` only if the business has products); `ProductTools.SearchAsync(query)` (words ≥ 2 chars, max 8, ILIKE ANY on name/SKU/description with escaping, top 50 candidates ranked name ×2, max 5 → `ProductSearchResult(Products, Note)` with `ProductInfo(Name, Sku, Price "129.00 USD", Availability text, Description)`); `OrderTools.CheckStatusAsync(context, orderNumber, email)` (missing → InvalidArguments; ≥ 3 NotVerified calls in this conversation → Blocked (playground never; customer chat without a conversation fails closed); number+email must match, else the same `NotVerifiedMessage`; returns customer-safe `OrderInfo`); `ToolInvoker` (scoped; `For(context)` = the `FunctionInvoker`: repeated-call guard, stopwatch, reads `IToolOutcome` (Outcome + Summary, `[JsonIgnore]`) from the result, writes a `ToolCall` (save errors logged, never thrown), serializes the result compactly; `MaskArguments`/`MaskEmail` "a***@x.com"). Tools use `MarshalResult` so the invoker sees the typed result |
+| `Features/Tools/` | `ToolContext` (AssistantId, Channel Playground/CustomerChat, settable ConversationId) + `ToolNames`; `IAssistantToolbox`/`AssistantToolbox` (scoped; creates the request's `AIFunction`s via `AIFunctionFactory.Create`; `search_products` only if the business has products); `ProductTools.SearchAsync(query)` (words ≥ 2 chars, max 8, ILIKE ANY on name/SKU/description with escaping, top 50 candidates ranked name ×2, max 5 → `ProductSearchResult(Products, Note)` with `ProductInfo(Name, Sku, Price "129.00 USD", Availability text, Description)`); `OrderTools.CheckStatusAsync(context, orderNumber, email)` (missing → InvalidArguments; ≥ 3 NotVerified calls in this conversation → Blocked (playground never; customer chat without a conversation fails closed); number+email must match, else the same `NotVerifiedMessage`; returns customer-safe `OrderInfo`); `ToolInvoker` (scoped; `For(context)` = the `FunctionInvoker`: repeated-call guard, stopwatch, reads `IToolOutcome` (Outcome + Summary, `[JsonIgnore]`) from the result, writes a `ToolCall` (save errors logged, never thrown), serializes the result compactly; `MaskArguments`/`MaskEmail` "a***@x.com"). Tools use `MarshalResult` so the invoker sees the typed result; `TicketTools.CreateAsync(context, name, email, subject, description)` (offered only if `Assistant.CanCreateTickets`; missing name / invalid email / description < 10 → InvalidArguments listing what to ask for; blank subject derived from the description; customer chat without a conversation → Blocked; existing ticket for the conversation → Repeated with the same reference; creates the ticket and sets the conversation Escalated in one SaveChanges) |
 | `Features/Chat/` | `AssistantChatService` (`BuildConversationAsync(assistantId, turns, ToolChannel)` → `PreparedChat(Messages, Sources, Tools, ToolContext)`; with tools: a per-request `FunctionInvokingChatClient` (`MaxToolRounds` 3, `IncludeDetailedErrors` false, `FunctionInvoker` = `ToolInvoker.For(context)`) and `ChatOptions.Tools` + `ToolMode.Auto`; retrieval for the latest user message only when the assistant has a Ready document; system prompt + history → `IChatClient`); `ChatStreaming` (shared SSE helper: waits for the first token, `ChatEventFactory<TEvent>` decides the payloads; optional `Started` hook (before the 200, may emit a first event) and `Completed` hook (`finally`, `ChatStreamResult(Outcome Completed/Failed/Cancelled, Text)`)); `ChatSource` (number, document id, file, chunk index, score, `Cited`) in replies and the `done` event; `Citations.Find` reads `[n]` / `[n, m]` from the finished answer (only numbers that were in the prompt); `ChatSource.MarkCited`; `PlaygroundController`: `POST /api/assistants/{id}/playground/chat` (JSON) and `/chat/stream` (SSE via `TypedResults.ServerSentEvents`; waits for the first token before committing to 200; events `delta` / `done` / `error`); `ChatContracts` (roles user/assistant only, ≤ 20 messages, ≤ 2000 chars each) |
 | `Features/KnowledgeBase/` | `DocumentsController` (`/api/assistants/{id}/documents`: POST multipart part "file" with `[DisableFormValueModelBinding]` + manual form read → 201 / 400 / **413** "larger than 10 MB"; GET newest first; DELETE; POST `{docId}/reprocess` → 202); `DocumentService` (file then row with compensation; enqueue after commit); `UploadValidator` (10 MB, extension allow-list, magic bytes: `%PDF-`, DOCX zip with `word/document.xml`, OLE refused, strict UTF-8/no NUL); `Extraction/` (`ITextExtractor` Txt/Pdf (PdfPig, 500 pages)/Docx (Open XML, zip-bomb guard), `TextNormalizer`, `DocumentProcessingException`, `TextExtractorResolver`); `Chunking/` (`TextChunker` + `ChunkingSettings` from `Ai:Chunking`: 1,200 chars, 200 overlap, paragraph → line → sentence → word boundaries, `TextChunk(Index, StartOffset, Text)`); `Processing/` (`DocumentProcessingJob` with `[AutomaticRetry(Attempts = 0)]`, `RunAs`: extract → chunk → embed → `IVectorStore.ReplaceDocumentAsync` → one PostgreSQL transaction (text, chunk rows, Ready) via the execution strategy; any failure removes the document's vectors and chunk rows; `AiUnavailableException` → "…Press Retry"; `HangfireDocumentProcessingScheduler`). Deleting an assistant deletes its document files too (`AssistantService`) |
 | `Features/Diagnostics/SystemController.cs` | `GET /api/system/info`; `GET /api/system/throw` (Dev only). `[AllowAnonymous]` |
@@ -94,7 +97,7 @@ a dummy hash check (timing); register inserts business + user in ONE `SaveChange
 Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup and the public chat's assistant lookup by key
 (both justified in comments). Rate limits: `/api/auth/*` 10/min per IP, public chat messages 10/min per IP.
 
-### Tests, 296 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
+### Tests, 313 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
 - `tests/AiSupport.UnitTests` (no Docker): `Domain/BusinessTests`, `Domain/AssistantTests`, `Auth/JwtTokenServiceTests`
   (`FakeTimeProvider`), `TenantContextTests` (incl. `RunAs`), `AI/SystemPromptBuilderTests`, `AI/ErrorTranslatingChatClientTests`,
   `KnowledgeBase/TextExtractorTests` (real PDFs via PdfPig's `PdfDocumentBuilder`, real DOCX via Open XML SDK),
@@ -138,6 +141,9 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
   email / unknown number, missing details; 3 failures → blocked, a new conversation is not; other tenant can't see orders;
   product search and repeats audited; deleting a conversation removes its audit rows). Unit: `Domain/OrderTests` (number
   normalization, item validation, masking).
+  9.3: `Tools/TicketToolTests` (one ticket per conversation + escalation + masked audit; offered only when enabled; missing
+  details listed and nothing created; playground tickets, status changes and filters, 400 for unknown status; other tenant /
+  anonymous; deleting the conversation keeps the ticket). Unit: `Domain/SupportTicketTests`.
 - Mutation checks done: breaking the read filter fails 2 tests; disabling the write guard fails 10. Phase 6: chunker paragraph
   rule, surrogate guard, overlap snap; vector tenant filter in search (4 fail) and delete (2 fail); stale-vector delete; failure
   cleanup; vector delete on document delete: each caught.
@@ -156,6 +162,7 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
 | `features/assistants/` | `AssistantsListPage` (table, badges, empty state); `AssistantEditorPage` (create/edit; keyed by id; counters, toggle, public key, confirmed delete, links "Knowledge base" + "Test in playground"); `AssistantPlaygroundPage` (`/assistants/:id/playground`: streaming chat, Stop via AbortController, per-reply stats, error bubbles); `KnowledgeBasePage` (`/assistants/:id/knowledge`: drag & drop / multi-file picker, client checks, sequential uploads, rejected-file messages, status badges Queued/Processing/Ready/Failed, polling every 2 s while in progress, Retry, Delete) |
 | `features/assistants/KnowledgeSearchPanel.tsx` | "Test search" card on the knowledge base page (shown once a document is Ready): question → ranked chunks with file, chunk number, score and text; aborts a superseded search |
 | `features/conversations/` | `ConversationsListPage` (`/conversations`: filters assistant/status/text in the URL via `useSearchParams`, page reset on filter change, table, `Pager` "1–20 of N", empty states; loading derived from the loaded result's query key); `ConversationDetailPage` (`/conversations/:id`, keyed by id: header with assistant link, times, status badge; Mark resolved / Escalate / Reopen (only valid transitions) and confirmed Delete → back to the list; transcript with outcome labels and `SourceList` part + score); `ConversationStatusBadge`. Nav link "Conversations" in `Layout`. `api/conversationsApi.ts` mirrors the contracts |
+| `features/tickets/TicketsPage.tsx` | `/tickets` ("Tickets" in the nav): status filter in the URL, table (reference, date, "Test" badge for playground, assistant, customer with mailto link, subject + description, link to the conversation, status select). `api/ticketsApi.ts`. The assistant editor has a "Can create support tickets" checkbox |
 | `features/store/StorePage.tsx` | `/store` ("Store data" in the nav): products table (price via `Intl.NumberFormat`, stock) and orders table (status badge, items, ETA/carrier; try-it hint), Load sample data / confirmed Remove store data, empty state. `api/storeApi.ts` |
 | `api/documentsApi.ts` | list / upload (`FormData`, part "file") / reprocess / delete / search (+ `chunkCount`); `documentLimits`, `checkFileBeforeUpload`. `httpClient.postForm` sends FormData without forcing a Content-Type |
 | `pages/` | `HomePage` (protected), `LoginPage`, `RegisterPage`, `BusinessProfilePage`, `NotFoundPage` |
@@ -180,6 +187,9 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunk 9.3: `dotnet test` 313/313; frontend build + lint clean; migration `AddSupportTickets` applied. Real model, one
+customer conversation: it asked for name and email first, verified the order, ASKED before creating a ticket, then created
+exactly one ticket from the customer's own details (subject and description written by the model); browser check with 9.4.
 Chunk 9.2: `dotnet test` 296/296; frontend build + lint clean; migration `AddOrdersAndToolCalls` applied. Real model,
 one customer conversation: correct shipped answer for SS-10421 + right email; wrong email / other customers' orders all got
 the neutral "couldn't find" answer and were audited NotVerified (after tightening the prompt, see LEARNING-NOTES 9.2).
@@ -253,13 +263,13 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: Chunk 9.3 (Phase 9 approved)
-9.3: `SupportTicket` entity (business, assistant, conversation?, channel, customer name/email, subject, description,
-status Open/InProgress/Closed, number) + migration; `create_support_ticket` tool (validated email and lengths; at most one per
-conversation and idempotent: a second call returns the existing ticket; sets the conversation to Escalated; playground
-tickets marked by channel); tickets API + Tickets page; tests; docs; commit. 9.4: tool-use events in the stream → indicators
-in customer chat, playground and conversation detail; audit view. Then phase-end E2E, cleanup (the cleanup script must also
-delete tickets/orders/products before businesses; tool_calls cascade from assistants), summary.
+## Exact next task: Chunk 9.4 (Phase 9 approved)
+9.4: tool-use events in the SSE stream (a `tool` event with a customer-friendly label when the model calls a tool, e.g.
+"Checking your order…"), shown as indicators in the customer chat and playground; the conversation detail page shows the
+tool calls of the conversation (GET audit entries per conversation: tool, outcome, summary, time; masked arguments) and
+links its ticket. Tests; browser E2E (customer chat with tools, tickets page, assistant checkbox); docs; commit. Then
+phase-end: full tests, cleanup (extend the scratchpad cleanup script: delete tickets/orders/products before businesses;
+tool_calls cascade from assistants; dry run then -Apply), stop processes, summary + ask for Phase 10 approval.
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
@@ -292,6 +302,9 @@ delete tickets/orders/products before businesses; tool_calls cascade from assist
   verification, which counts toward the lockout of 3). It built a ups.com tracking link from the tracking number even
   though the prompt forbids made-up links. A NotVerified streak locks only that conversation; a new conversation starts fresh
   (rate limiting per IP still applies to the public chat).
+- Tickets (9.3): the model decides when a ticket is warranted; the prompt/tool description ask it to collect name + email
+  first, and qwen3.5:2b asked for confirmation before creating one. No email is sent (the team replies from the Tickets page
+  via mailto). Ticket descriptions are model-written summaries, not the customer's exact words (the transcript has those).
 - Retrieval uses only the latest message: follow-ups like "and for express?" retrieve poorly (query rewriting would fix it).
 - RAG answers take ~23 s on this CPU (TopK 4; TopK 2 ≈ 14 s with slightly lower accuracy, see LEARNING-NOTES 7.5).
 - Retrieval: MinScore (0.5) can't tell "answer not in the documents" from "same topic" (measured in 7.1); the prompt must

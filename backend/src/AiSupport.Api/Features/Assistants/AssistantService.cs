@@ -40,7 +40,8 @@ public sealed class AssistantService(
     {
         // The entity trims and validates (DomainValidationException → 400), so values pass straight through.
         var assistant = new Assistant(
-            request.Name, request.Description, request.WelcomeMessage, request.SystemInstructions, request.IsActive);
+            request.Name, request.Description, request.WelcomeMessage, request.SystemInstructions, request.IsActive,
+            request.CanCreateTickets);
 
         db.Assistants.Add(assistant);
         await db.SaveChangesAsync(cancellationToken);   // BusinessId stamped here
@@ -55,7 +56,8 @@ public sealed class AssistantService(
             return null;   // doesn't exist, OR belongs to another business: the caller can't tell which
 
         assistant.Update(
-            request.Name, request.Description, request.WelcomeMessage, request.SystemInstructions, request.IsActive);
+            request.Name, request.Description, request.WelcomeMessage, request.SystemInstructions, request.IsActive,
+            request.CanCreateTickets);
         await db.SaveChangesAsync(cancellationToken);
 
         return ToResponseCompiled(assistant);
@@ -87,7 +89,7 @@ public sealed class AssistantService(
     // One projection shared by queries (translated to SQL) and by in-memory entities (compiled).
     private static readonly Expression<Func<Assistant, AssistantResponse>> ToResponse = a => new AssistantResponse(
         a.Id, a.Name, a.Description, a.WelcomeMessage, a.SystemInstructions,
-        a.IsActive, a.PublicKey, a.CreatedAtUtc, a.UpdatedAtUtc);
+        a.IsActive, a.CanCreateTickets, a.PublicKey, a.CreatedAtUtc, a.UpdatedAtUtc);
 
     // Compiling an expression is expensive, so do it once.
     private static readonly Func<Assistant, AssistantResponse> ToResponseCompiled = ToResponse.Compile();

@@ -206,3 +206,8 @@ shoes?" or "Where is my order SS-10421? My email is alex.morgan@example.com". Cu
 stock / out of stock), never the exact stock count. An order is shown only when BOTH its number and email match (the same
 answer otherwise, so nobody learns which was wrong); after 3 failed attempts a conversation is locked out of order lookups.
 Every tool call is recorded in an audit table (`tool_calls`, emails masked).
+
+**Tickets (Phase 9):** switch on **Can create support tickets** for an assistant and it can hand a problem to your team:
+it collects the customer's name, email and problem, creates a ticket (reference like `T-7K3QX9`, one per conversation) and
+marks the conversation **Escalated**. The **Tickets** page lists them (status filter, Open / In progress / Closed, link to
+the conversation, reply by email). Tickets from the playground are marked "Test".

@@ -68,3 +68,29 @@ public sealed class ToolCallConfiguration : IEntityTypeConfiguration<ToolCall>
         builder.HasIndex(t => new { t.BusinessId, t.CreatedAtUtc });
     }
 }
+
+public sealed class SupportTicketConfiguration : IEntityTypeConfiguration<SupportTicket>
+{
+    public void Configure(EntityTypeBuilder<SupportTicket> builder)
+    {
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).ValueGeneratedNever();
+        builder.HasOne<Business>().WithMany().HasForeignKey(t => t.BusinessId).OnDelete(DeleteBehavior.Restrict);
+        // A ticket is the business's work item: it outlives the assistant and the conversation (the links become null).
+        builder.HasOne<Assistant>().WithMany().HasForeignKey(t => t.AssistantId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<Conversation>().WithMany().HasForeignKey(t => t.ConversationId).OnDelete(DeleteBehavior.SetNull);
+
+        builder.Property(t => t.Reference).IsRequired().HasMaxLength(SupportTicket.ReferenceLength);
+        builder.Property(t => t.Channel).IsRequired().HasMaxLength(20);
+        builder.Property(t => t.CustomerName).IsRequired().HasMaxLength(SupportTicket.NameMaxLength);
+        builder.Property(t => t.CustomerEmail).IsRequired().HasMaxLength(SupportTicket.EmailMaxLength);
+        builder.Property(t => t.Subject).IsRequired().HasMaxLength(SupportTicket.SubjectMaxLength);
+        builder.Property(t => t.Description).IsRequired().HasMaxLength(SupportTicket.DescriptionMaxLength);
+        builder.Property(t => t.Status).HasConversion<string>().HasMaxLength(20);
+
+        builder.HasIndex(t => new { t.BusinessId, t.Reference }).IsUnique();
+        // At most ONE ticket per conversation, enforced by the database too (two concurrent tool calls can't both win).
+        builder.HasIndex(t => t.ConversationId).IsUnique().HasFilter("conversation_id IS NOT NULL");
+        builder.HasIndex(t => new { t.BusinessId, t.Status, t.CreatedAtUtc });
+    }
+}
