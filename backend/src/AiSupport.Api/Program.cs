@@ -27,6 +27,7 @@ using AiSupport.Api.Features.KnowledgeBase.Processing;
 using AiSupport.Api.Features.KnowledgeBase.Search;
 using AiSupport.Api.Features.PublicChat;
 using AiSupport.Api.Features.Tools;
+using AiSupport.Api.Features.WebSearch;
 using Hangfire;
 using Hangfire.PostgreSql;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -398,10 +399,14 @@ builder.Services.AddHealthChecks()
     .AddCheck<QdrantHealthCheck>("qdrant", tags: ["ready"])
     // Degraded, not Unhealthy: without AI the rest of the app still works. Short timeout: it's a quick list call.
     .AddCheck<OllamaHealthCheck>("ollama", failureStatus: HealthStatus.Degraded, tags: ["ready"],
+        timeout: TimeSpan.FromSeconds(3))
+    // Phase 13: like Ollama, a missing search engine degrades the app instead of taking it down.
+    .AddCheck<SearxngHealthCheck>("searxng", failureStatus: HealthStatus.Degraded, tags: ["ready"],
         timeout: TimeSpan.FromSeconds(3));
 
 // ── AI (Microsoft.Extensions.AI IChatClient backed by Ollama) ───────────────
 builder.Services.AddAiServices(builder.Configuration);
+builder.Services.AddWebSearch(builder.Configuration);   // Phase 13: live web search through a local SearXNG
 
 var app = builder.Build();
 

@@ -2,7 +2,7 @@
 
 _Read this first when starting a fresh Claude Code session._
 
-**Last updated:** 2026-12-13 · **Last completed chunk:** 12.3 · **Status:** all 12 phases of the roadmap are complete
+**Last updated:** 2026-12-14 · **Last completed chunk:** 13.2 · **Next chunk:** 13.3 (Phase 13, live web search, requested by the user: do all chunks, commit each)
 
 > Start Claude Code **from `D:\Projects\AiSupportPlatform`**, so session history is stored with this project.
 
@@ -45,12 +45,13 @@ Chunk 11.2: dashboard UI on the home page (`features/dashboard/`).
 Chunk 12.1: security integration tests (`tests/AiSupport.IntegrationTests/Security/`).
 Chunk 12.2: security pass (`Common/Security/`, `docs/SECURITY.md`).
 Chunk 12.3: `scripts/dev.ps1` (one-command dev startup) and the final documentation pass.
+Chunks 13.1–13.2: SearXNG web search client + safe page fetcher and extractor (`Features/WebSearch/`).
 
 Git: 1.1 `b12e3e3`, 1.2 `8a348e3`, 1.3 `5a61e79`, 1.4 `f494991`, 2.1 `cc595ab`, 2.2 `d22ed00`, 2.3 `f0cea1d`,
 2.4 `47835cb`, 2.5 `725d4ac`, 3.1 `6605047`, 3.2 `447a8b9`, 3.3 `6cfd0c8`, 3.4 `5c4a341`. Phase 4 is three grouped
 commits (4.1+4.2 Ollama setup and model choice; 4.3–4.6 backend AI integration; 4.7 frontend playground + docs), because
 those chunks were developed in parallel while models downloaded and touched the same files.
-Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 `83729e8`, 10.2 `861adc1`, 10.3 `807d29c`. Phase 11: 11.1 `ca5cb7b`, 11.2 `f4a9fcf`. Phase 12: 12.1 `95c4b60`, 12.2 `a7814c3`, 12.3 committed after it.
+Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.1 `40f91f3`, 6.2 `3cec752`, 6.3 `9a2df27`, 6.4 `d3726a8`, 6.5 `2a54930`. Phase 7: 7.1 `1d1572f`, 7.2 `eb5addf`, 7.3 `692ae6a`, 7.4 `9a30a51`, 7.5 `4f3816a`. Phase 8: 8.1 `e26e54d`, 8.2 `9cfcd4a`, 8.3 `3af0a16`. Phase 9: 9.1 `a3ed956`, 9.2 `d99c114`, 9.3 `52febeb`, 9.4 `6f19d17`. Phase 10: 10.1 `83729e8`, 10.2 `861adc1`, 10.3 `807d29c`. Phase 11: 11.1 `ca5cb7b`, 11.2 `f4a9fcf`. Phase 12: 12.1 `95c4b60`, 12.2 `a7814c3`, 12.3 `d91b49a` (+ `55c74bd` docs/RUNNING.md). Phase 13: 13.1–13.2 committed after it.
 
 ### Backend (`backend/src/AiSupport.Api`)
 | Path | Purpose |
@@ -60,6 +61,7 @@ Phase 5: 5.1 `4643d10`, 5.2 `d5d15d2`, 5.3 `36ae82a`, 5.4 `c45c1b4`. Phase 6: 6.
 | `Common/Configuration/` | `CorsSettings`, `QdrantSettings`, `JwtSettings` (options pattern, validated on start) |
 | `Common/Health/` | `PostgresHealthCheck`, `QdrantHealthCheck`, JSON `HealthResponseWriter`; `/health` (readiness) and `/health/live` |
 | `Common/Auth/AppClaimTypes.cs` | Custom claim name `business_id` |
+| `Features/WebSearch/` (13.1–13.2) | `WebSearchSettings` (section `WebSearch`: SearxngEndpoint http://localhost:8888, MaxResults 6, MaxDomainsPerSearch 5, Language en, SearchTimeoutSeconds 10, PagesToRead 3, PageTimeoutSeconds 8, MaxPageBytes 2 MB, UserAgent/RobotsToken "AiSupportBot", RespectRobotsTxt, CacheMinutes 30, PassagesPerSearch 4). `IWebSearchClient` → `SearxngWebSearchClient` (typed client "searxng"; `GET search?q=…+site:domain&format=json&language=…&safesearch=1` per domain in parallel, round-robin merge, dedupe, `WebDomains.IsAllowed` re-check; all queries failing → `WebSearchUnavailableException`). `WebDomains.Normalize` ("https://www.Samsung.com/uk" → "samsung.com"). `SearxngHealthCheck` (/healthz, Degraded). `IWebPageFetcher` → `SafeWebFetcher` (singleton; own `SocketsHttpHandler` with `ConnectCallback` → `IsPublicAddress` on every resolved IP; `IsAllowedUrl`; manual redirects; size-capped read with the response charset; robots.txt via `RobotsTxt` cached 1 h in `IMemoryCache`, 4xx = allow all, 5xx/unreachable = disallow for 5 min). `WebPageExtractor` (AngleSharp; `ExtractedPage(Url, Title, Products, Text)`; JSON-LD walk incl. @graph/hasVariant; prices normalised "1899.99 USD"; text without noise elements, `{{template}}` placeholders removed, duplicate lines dropped, ≤ 60k chars). Infra: `docker-compose.yml` service `searxng` (image pinned `searxng/searxng:2026.12.12-24d2ed53d`, 127.0.0.1:8888 → 8080, `SEARXNG_SECRET` env), `infra/searxng/settings.yml` (use_default_settings; json format on; limiter, image proxy off; engine timeouts 4/8 s) |
 | `scripts/dev.ps1` (12.3) | Windows PowerShell 5.1 compatible, ASCII only (5.1 reads BOM-less files as ANSI). Checks: TCP 5435 (else names the `postgresql*` service to start), Qdrant `/readyz` (else `docker info` + `docker compose up -d`, waits 60 s), Ollama `/api/version` (else starts `ollama serve` hidden from PATH or `D:\Ollama\app`) and `/api/tags` against `Ai:ChatModel`/`Ai:EmbeddingModel` from appsettings.json, user-secrets keys by regex on `dotnet user-secrets list` output held in memory (never printed). Problems listed → exit 1. Then optional `-Migrate`, API (`dotnet run --launch-profile http` in a new PowerShell window, waits for 5080, prints /health status) and Vite (`npm install` if no node_modules, `npm run dev` in a new window); ports checked on 127.0.0.1 AND ::1 (Vite may listen on ::1 only); anything already listening is left alone |
 | `Common/Security/` (12.2) | `SecurityHeadersMiddleware` (registered right after `UseHttpLogging`; sets headers in `Response.OnStarting` so error responses get them too; `/scalar` and `/hangfire` skip CSP/framing because they're HTML tools). `RateLimitPartitions.UserOrIp` ("user:{sub}" when authenticated, else "ip:{address}") used by the global limiter and the `playground` policy (`PlaygroundController.RateLimitPolicy`); config `RateLimiting:RequestsPerMinute` (300) and `PlaygroundRequestsPerMinute` (20). `Common/Errors/BadRequestExceptionHandler` (first handler): Kestrel's `BadHttpRequestException` → its own status (413 for a body over `MaxRequestBodySize` = 1 MB, set with `ConfigureKestrel`). CORS policy: `WithMethods(GET, POST, PUT, DELETE)`, `WithHeaders(Authorization, Content-Type, Accept, X-Conversation-Token)`, preflight cached 10 min. `docs/SECURITY.md` = the review |
 | `Common/Tenancy/` | `ITenantContext` + `TenantContext` (from JWT; null when missing/invalid; `RunAs(businessId)` for background jobs, refuses tenant switches; registered scoped as itself + as `ITenantContext`); `ITenantOwned` marker; `TenantViolationException` |
@@ -117,7 +119,7 @@ a dummy hash check (timing); register inserts business + user in ONE `SaveChange
 Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup and the public chat's assistant lookup by key
 (both justified in comments). Rate limits: `/api/auth/*` 10/min per IP, public chat messages 10/min per IP.
 
-### Tests, 353 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
+### Tests, 421 passing (xUnit v3 4.0.3 on Microsoft Testing Platform, `backend/global.json`)
 - `tests/AiSupport.UnitTests` (no Docker): `Domain/BusinessTests`, `Domain/AssistantTests`, `Auth/JwtTokenServiceTests`
   (`FakeTimeProvider`), `TenantContextTests` (incl. `RunAs`), `AI/SystemPromptBuilderTests`, `AI/ErrorTranslatingChatClientTests`,
   `KnowledgeBase/TextExtractorTests` (real PDFs via PdfPig's `PdfDocumentBuilder`, real DOCX via Open XML SDK),
@@ -132,6 +134,11 @@ Anonymous `IgnoreQueryFilters(["Tenant"])` uses: login's business-name lookup an
   (deterministic bag-of-words hashing, `[fail]` → AI unavailable, records inputs); `Ai:OllamaEndpoint` points at a closed port.
   `api.CreateTenantScope(businessId)` = DI scope with `TenantContext.RunAs`; `Infrastructure/KnowledgeBaseHelpers` (create
   assistant, upload text, wait until Ready).
+  13.1–13.2 (unit, no network): `WebSearch/SearxngWebSearchClientTests` (fake handler: per-domain site: queries, interleaving,
+  allow-list incl. look-alike hosts, dedupe, engine down vs one domain failing, domain normalisation), `WebSearch/WebPageTests`
+  (`IsPublicAddress` ranges incl. mapped/NAT64/6to4, `IsAllowedUrl`, refused URLs never requested, robots.txt groups/longest
+  match/wildcards/$, extractor: JSON-LD product/brand/SKU/offer/specs, variants/AggregateOffer/@graph, readable text).
+  ApiFactory points `WebSearch:SearxngEndpoint` at a closed port.
   12.2 `Security/SecurityHeadersTests` (headers on 200/401/404/400/health; CORS: configured origin allowed, other origin
   refused, PATCH and unknown headers left out of the allow lists; ApiFactory sets `Cors:AllowedOrigins:0` =
   `https://app.example` and the new limits to 10000+), `UnitTests/Security/RateLimitPartitionsTests`,
@@ -237,6 +244,10 @@ deprecated `FormEvent`) for form submit handlers; give `useEffect` callbacks a b
 `ConnectionStrings:Default` (set by `infra/postgres/setup-database.ps1`), `Jwt:SigningKey` (64 random bytes, Base64).
 
 ### Verification status
+Chunks 13.1–13.2: `dotnet test` 421/421. Live (scratch script against SearXNG + real sites): "Galaxy A55 price" on samsung.com →
+6 results in 1–4 s, pages read in 1–4 s each; Samsung Ireland 559.00 EUR out of stock from JSON-LD; "XPS 14" on dell.com
+→ 1899.99 USD in stock with 25 specs; hosts resolving to 127.0.0.1 / 169.254.169.254 blocked ("non-public address").
+`dev.ps1 -CheckOnly` shows SearXNG ready.
 Chunk 12.3 / Phase 12 end: `dotnet test` 353/353. `dev.ps1 -CheckOnly` all OK, exit 0, no secret values in the output;
 `dev.ps1 -NoBrowser` started the API in its own window (/health Healthy) and left the already-running Vite alone. Browser
 E2E against that API with the real model: 41/41 (refunds 13, tools 14, dashboard 14). Test data cleaned up afterwards.
@@ -343,18 +354,20 @@ rate limit) and browser E2E of the auth flow. Browser E2E scripts live in the se
 - Chrome and Edge installed (usable by Playwright via `channel: 'chrome'`, no browser download).
 - Hardware: i7-10510U 4C/8T, 32 GB RAM (often only ~6 GB free), Intel UHD iGPU only (CPU inference).
 
-## Exact next task: none (roadmap complete)
-All 12 phases are done. Ideas if the project continues, roughly by value:
-- Auth: HttpOnly-cookie sessions or refresh tokens; roles inside a business (e.g. only owners approve refunds).
-- An embeddable chat widget (script tag) for business websites, using the existing CORS settings.
-- Streaming tool progress and approvals into the admin UI live (SignalR) instead of polling.
-- Evaluation in CI: run `tools/evaluate-rag.mjs retrieval` on every change to prompts or chunking.
-- Deployment: containerise the API, serve the built frontend with CSP headers, distributed rate limiting
-  (see the checklist in `docs/SECURITY.md`).
+## Exact next task: Chunk 13.3 (`search_web` tool)
+Assistant gets `CanSearchWeb` + `WebSearchDomains` (migration); `WebSearchTools.SearchAsync(query)`: allowed domains from
+the server, SearXNG search, read the top `PagesToRead` pages in parallel, extract, chunk + embed the text and keep the
+`PassagesPerSearch` passages closest to the query, return product facts + passages with URL and fetch time; cache per
+business + query + domains (`CacheMinutes`); label "Searching the web"; audited in tool_calls. Integration tests with fake
+`IWebSearchClient` / `IWebPageFetcher`. Then 13.4 (frontend + E2E).
 
 ## Known issues / watch-outs
 - `/health` endpoints are mapped with `MapHealthChecks`, so they don't appear in the OpenAPI doc (expected).
 - No refresh tokens: a session ends after 60 minutes; the frontend signs out automatically.
+- Web search (13.x): results are region-specific (samsung.com/in, /ie, /uk...): prices differ per country and currency, so the
+  answer must say which site it came from. Pages that fill prices in with JavaScript after loading show no price in their
+  HTML (some Samsung pages); then only the text (specs) helps. Some SearXNG engines log setup errors at start (wikipedia/
+  wikidata want a contact URL, ahmia); irrelevant for site-restricted searches.
 - Security trade-offs (JWT in localStorage, in-memory per-process rate limits, ForwardedHeaders needed behind a proxy,
   one role per business) are listed in `docs/SECURITY.md` → "Known and accepted risks".
 - Registration reveals whether an email is already registered (usability trade-off, rate limited).

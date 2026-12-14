@@ -31,6 +31,7 @@ answers **from that business's documents** (RAG), running fully locally with no 
 | AI agents | Microsoft Agent Framework 1.28 (`ChatClientAgent`, Phase 10) |
 | Main database | PostgreSQL 18 (native Windows install) + EF Core |
 | Vector database | Qdrant (Docker container) |
+| Web search (Phase 13) | SearXNG metasearch (Docker container), AngleSharp for reading pages |
 | Auth | ASP.NET Core Identity + JWT |
 | Background jobs | Hangfire (PostgreSQL storage) |
 
@@ -58,7 +59,7 @@ AiSupportPlatform/
 | Node.js / npm | ✅ v24.13.1 / 11.10.0 |
 | dotnet-ef | ✅ 10.0.9 (global tool) |
 | PostgreSQL | ✅ 18 running as a Windows service (`psql` not on PATH) |
-| Docker Desktop | ✅ 27.5.1 + Compose v2 (needed for Qdrant) |
+| Docker Desktop | ✅ 27.5.1 + Compose v2 (needed for Qdrant and SearXNG) |
 | Ollama | ✅ 0.40.19, installed to `D:\Ollama\app`, models in `D:\Ollama\models` (CPU inference) |
 
 ## Quick start
@@ -92,7 +93,7 @@ Stop the API or frontend by closing its window; `docker compose stop` stops Qdra
    without `ConnectionStrings:Default`.
 2. **Qdrant** (vector DB) via Docker Desktop:
    ```powershell
-   docker compose up -d      # dashboard: http://localhost:6333/dashboard
+   docker compose up -d      # Qdrant (dashboard: http://localhost:6333/dashboard) + SearXNG web search (http://localhost:8888)
    ```
 3. **Database schema** (EF Core migrations; re-run after pulling new migrations):
    ```powershell

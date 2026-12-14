@@ -1,0 +1,30 @@
+# SearXNG settings for the AI Support Platform (Phase 13: live web search).
+# Mounted read-only into the container by docker-compose.yml. Everything not listed here keeps SearXNG's defaults
+# (use_default_settings), including the default set of search engines.
+# Reference: https://docs.searxng.org/admin/settings/
+
+use_default_settings: true
+
+general:
+  instance_name: "AiSupport search"
+
+search:
+  safe_search: 1
+  # The API asks for format=json. SearXNG serves only HTML by default and answers 403 to json.
+  formats:
+    - html
+    - json
+
+server:
+  # Overridden by the SEARXNG_SECRET environment variable (docker-compose.yml). Only signs SearXNG's own cookies;
+  # this instance is reachable from this machine only.
+  secret_key: "local-dev-only-overridden-by-env"
+  # The limiter (bot protection for public instances) needs a Valkey/Redis server; this is a private instance.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+outgoing:
+  # How long SearXNG waits for each upstream engine. The API gives a whole search 10 s (WebSearch:SearchTimeoutSeconds).
+  request_timeout: 4.0
+  max_request_timeout: 8.0

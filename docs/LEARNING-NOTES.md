@@ -962,6 +962,23 @@ data masked. Phase 10 builds agents on top of this tool layer.
   IPv6-only for Node servers.
 - **The README is for the next person:** what it does, how to start it, where the deeper docs are.
 
+### Chunks 13.1–13.2: Web search and safe page reading
+- **RAG doesn't care where the text comes from:** files, or web pages fetched a moment ago. The pipeline is the same
+  (extract → chunk → embed → retrieve → answer with citations); live search only changes *when* the text is collected.
+- **Metasearch instead of a paid API:** SearXNG queries several public engines and returns merged JSON. Restricting
+  to the business's chosen sites uses the engines' own `site:` operator, one query per domain, and every result is
+  re-checked against the allow-list (engines sometimes ignore `site:`; a look-alike host like
+  `samsung.com.evil.example` must not pass).
+- **SSRF (server-side request forgery):** whenever a server fetches a URL it didn't write itself, an attacker can aim it at
+  the server's own network: `localhost`, the database port, `192.168.x.x`, or a cloud's metadata service at
+  `169.254.169.254`. Checking the URL text isn't enough: a public-looking name can RESOLVE to 127.0.0.1, or change its
+  answer between the check and the connection (DNS rebinding). The fix is to check the IP addresses at the moment of
+  connecting (`SocketsHttpHandler.ConnectCallback`), to follow redirects by hand and re-check each one, and to cap time
+  and size.
+- **Structured data beats scraping:** shop pages embed schema.org JSON-LD for search engines, with the exact price, currency
+  and availability. Reading it is more reliable than asking a model to find "$1,899.99" in 15,000 characters of text.
+- **Be a polite robot:** honour robots.txt, identify yourself in the User-Agent, keep requests few and cached.
+
 ---
 
 ## Part E: Interview Notes
@@ -997,6 +1014,9 @@ data masked. Phase 10 builds agents on top of this tool layer.
   so the "requires auth" check covers routes added later; also test lists and aggregates, not only lookups by id.
 - *"What does your API do against abuse?"* Per-IP limits on login, registration and the anonymous chat; account
   lockout; a per-user limit on model-heavy endpoints; a global ceiling; small request bodies; 429 with ProblemDetails.
+- *"Your server fetches URLs. What's the risk?"* SSRF: the URL (or a redirect, or its DNS answer) can point inside your
+  network. Allow only http/https on standard ports, resolve the host yourself and refuse private, loopback, link-local and
+  metadata addresses AT CONNECT TIME, re-check every redirect, and limit time and size.
 - *"How do you make a chart accessible?"* Don't rely on color alone (labels, legend, icons), meet contrast against the real
   background, make hover details reachable by keyboard, and offer the same data as a table.
 - *"Where should list filters live in a SPA?"* In the URL query string when they define what the user is looking at: it makes

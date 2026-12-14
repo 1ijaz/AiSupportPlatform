@@ -20,5 +20,19 @@ services:
       # Qdrant needs a POSIX file system, and Windows bind mounts can corrupt its storage.
       - qdrant_data:/qdrant/storage
 
+  # Phase 13: SearXNG, a free metasearch engine with a JSON API, for the assistants' live web search.
+  # Published on 127.0.0.1 only: nothing outside this machine can use it. Search page: http://localhost:8888
+  searxng:
+    image: searxng/searxng:2026.12.12-24d2ed53d
+    container_name: aisupport-searxng
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8080"
+    environment:
+      SEARXNG_BASE_URL: "http://localhost:8888/"
+      SEARXNG_SECRET: "${SEARXNG_SECRET:-local-dev-only-not-a-real-secret}"
+    volumes:
+      - ./infra/searxng/settings.yml:/etc/searxng/settings.yml:ro
+
 volumes:
   qdrant_data:

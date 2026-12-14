@@ -5,13 +5,13 @@
 .DESCRIPTION
     Checks (and where it safely can, starts) everything the app needs, then starts the API and the React dev server:
       1. PostgreSQL   (Windows service, port 5435)          checked; start the service yourself if it's down
-      2. Docker + Qdrant (docker compose, ports 6333/6334)   started with "docker compose up -d" when needed
+      2. Docker: Qdrant (6333/6334) + SearXNG (8888)    started with "docker compose up -d" when needed
       3. Ollama       (port 11434) + the two models          "ollama serve" started in the background when needed
       4. Secrets      (ConnectionStrings:Default, Jwt:SigningKey in user-secrets)   checked, values never printed
       5. API          (http://localhost:5080)                started in its own window unless already running
       6. Frontend     (http://localhost:5173)                started in its own window unless already running
     Close the API / frontend windows (or press Ctrl+C in them) to stop them. Qdrant keeps running in Docker,
-    Ollama in the background; "docker compose stop" stops Qdrant.
+    Ollama in the background; "docker compose stop" stops Qdrant and SearXNG.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
@@ -87,31 +87,36 @@ else {
     }
 }
 
-# -- 2. Docker + Qdrant
-Write-Step 'Qdrant (Docker, port 6333)'
-if (Get-Json 'http://localhost:6333/readyz') {
-    Write-Ok 'ready'
-}
-elseif ($CheckOnly) {
-    Add-Problem 'not running (start it with: docker compose up -d)'
-}
-else {
-    $dockerOk = $false
-    if (Get-Command docker -ErrorAction SilentlyContinue) {
-        & docker info *> $null
-        $dockerOk = ($LASTEXITCODE -eq 0)
-    }
-    if (-not $dockerOk) {
-        Add-Problem 'Docker is not running. Start Docker Desktop, then run this script again.'
+# -- 2. Docker: Qdrant + SearXNG (both in docker-compose.yml)
+Write-Step 'Qdrant (port 6333) and SearXNG web search (port 8888), in Docker'
+$qdrantUp = { [bool](Get-Json 'http://localhost:6333/readyz') }
+$searxngUp = { [bool](Get-Json 'http://localhost:8888/healthz') }
+if (-not (& $qdrantUp) -or -not (& $searxngUp)) {
+    if ($CheckOnly) {
+        Write-Info 'not all containers are running (start them with: docker compose up -d)'
     }
     else {
-        Write-Info 'docker compose up -d'
-        Push-Location $root
-        try { & docker compose up -d *> $null } finally { Pop-Location }
-        if (Wait-Until { [bool](Get-Json 'http://localhost:6333/readyz') } 60 'Qdrant') { Write-Ok 'started' }
-        else { Add-Problem 'Qdrant did not become ready (docker compose logs qdrant)' }
+        $dockerOk = $false
+        if (Get-Command docker -ErrorAction SilentlyContinue) {
+            & docker info *> $null
+            $dockerOk = ($LASTEXITCODE -eq 0)
+        }
+        if (-not $dockerOk) {
+            Write-Info 'Docker is not running. Start Docker Desktop, then run this script again.'
+        }
+        else {
+            Write-Info 'docker compose up -d'
+            Push-Location $root
+            try { & docker compose up -d *> $null } finally { Pop-Location }
+            Wait-Until { (& $qdrantUp) -and (& $searxngUp) } 60 'Qdrant and SearXNG' | Out-Null
+        }
     }
 }
+if (& $qdrantUp) { Write-Ok 'Qdrant ready' }
+else { Add-Problem 'Qdrant is not running (docker compose up -d; then docker compose logs qdrant)' }
+# Web search is optional: without SearXNG the app works, assistants just can't search the web.
+if (& $searxngUp) { Write-Ok 'SearXNG ready' }
+else { Write-Host '   WARN SearXNG is not running: web search is unavailable (docker compose up -d searxng)' -ForegroundColor Yellow }
 
 # -- 3. Ollama + models
 Write-Step 'Ollama (port 11434)'

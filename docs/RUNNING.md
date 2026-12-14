@@ -21,6 +21,7 @@ The first setup takes about 30–60 minutes, most of it downloads. After that, s
 |---|---|---|---|
 | **PostgreSQL 18** | Main database: businesses, users, assistants, conversations, background jobs | Windows service | 5435 |
 | **Qdrant** | Vector database for the knowledge base (document chunks as embeddings) | Docker container | 6333, 6334 |
+| **SearXNG** | Free metasearch engine for the assistants' live web search (Phase 13); optional, the app works without it | Docker container | 8888 (this machine only) |
 | **Ollama** | Runs the AI models locally on your CPU. No paid API, no internet needed once the models are downloaded | Background app | 11434 |
 | **API** | ASP.NET Core (.NET 10) backend | `dotnet run` | 5080 |
 | **Frontend** | React app served by the Vite dev server | `npm run dev` | 5173 |
@@ -167,8 +168,8 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 ```
 
 The script:
-1. checks PostgreSQL, Docker, Qdrant, Ollama, the two models and your user-secrets (it never prints secret values);
-2. starts Qdrant (`docker compose up -d`) and Ollama if they aren't running;
+1. checks PostgreSQL, Docker, Qdrant, SearXNG, Ollama, the two models and your user-secrets (it never prints secret values);
+2. starts Qdrant and SearXNG (`docker compose up -d`) and Ollama if they aren't running;
 3. starts the **API** in its own window and waits until it answers;
 4. starts the **frontend** in its own window;
 5. opens http://localhost:5173 in your browser.
@@ -187,7 +188,7 @@ Anything that is already running is left alone, so it's safe to run the script t
 Use this if you prefer separate terminals, or to see exactly what happens:
 
 ```powershell
-# 1. Qdrant
+# 1. Qdrant + SearXNG
 docker compose up -d
 
 # 2. Ollama: start "Ollama" from the Start menu (or run: ollama serve)
@@ -261,7 +262,7 @@ Developer extras:
 | Part | How to stop it |
 |---|---|
 | API, frontend | Close their windows, or press **Ctrl+C** in them |
-| Qdrant | `docker compose stop` (your data is kept in a Docker volume) |
+| Qdrant, SearXNG | `docker compose stop` (Qdrant's data is kept in a Docker volume) |
 | Ollama | Quit it from the system tray (it uses no CPU while idle) |
 | PostgreSQL | Leave it running (it's a Windows service), or stop it in *Services* |
 
@@ -321,6 +322,7 @@ npm run build       # type-check + production build
 | http://localhost:5080/scalar | Interactive API explorer (Development) |
 | http://localhost:5080/hangfire | Background jobs dashboard (Development, local only) |
 | http://localhost:6333/dashboard | Qdrant's own dashboard |
+| http://localhost:8888 | SearXNG's own search page (the API uses its JSON output) |
 
 **Where settings come from** (later entries win): `appsettings.json` → `appsettings.Development.json` → user-secrets →
 environment variables (written as `Section__Key`, for example `Ai__ChatModel`).

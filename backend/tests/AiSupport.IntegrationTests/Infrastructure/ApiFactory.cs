@@ -64,6 +64,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // No real AI in integration tests: replace the whole IChatClient pipeline with a fast, deterministic fake.
         // (Point Ollama at a closed port too, so nothing accidentally reaches a locally running Ollama.)
         builder.UseSetting("Ai:OllamaEndpoint", "http://127.0.0.1:1");
+        // Phase 13: no real web search either (a closed port; tests that need search use fakes).
+        builder.UseSetting("WebSearch:SearxngEndpoint", "http://127.0.0.1:1");
 
         // Uploaded files go to a throwaway folder, deleted in DisposeAsync.
         builder.UseSetting("Storage:RootPath", StorageRoot);

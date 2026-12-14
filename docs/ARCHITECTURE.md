@@ -97,6 +97,8 @@ frontend/src/
 | Tenant filters | EF Core 10 **named** query filter `"Tenant"` on `Business` + every `ITenantOwned`; null tenant → no rows | Isolation can't be forgotten per query; bypass is explicit and greppable |
 | SPA token storage | localStorage + expiry timer + central 401 → logout | Survives refresh; XSS trade-off documented (httpOnly cookie = production upgrade) |
 | Tests | Real PostgreSQL via Testcontainers, not an in-memory provider | Filters, indexes and SQL behave as in production |
+| Web search (Phase 13) | Self-hosted **SearXNG** metasearch (Docker, JSON API), one `site:` query per allowed domain; pages read by our own `SafeWebFetcher` + AngleSharp | Free, no API key, keeps the project local; the business decides which sites the assistant may use |
+| Prices from the web | schema.org JSON-LD (`Product` → `offers.price`, `priceCurrency`, `availability`) first, page text second | Shops publish exact, machine-readable prices for search engines; the model doesn't have to dig numbers out of text |
 | Health | `/health/live` (process only) vs `/health` (readiness: PostgreSQL + Qdrant, JSON per check) | Tells you *which* dependency is down; Ollama joins in Phase 4 |
 | Secrets | `dotnet user-secrets` in dev, environment variables otherwise | Never commit secrets |
 
@@ -114,6 +116,10 @@ frontend/src/
   idempotent (one ticket per conversation, unique index) and audited like the rest. Customers see only a label while a
   tool runs ("Checking the order"), never tool names or arguments.
 - System prompts / internal instructions are never returned to the public chat endpoint.
+- Web pages (Phase 13) are fetched only over http/https on ports 80/443; the host's resolved addresses must ALL be
+  public (checked in `SocketsHttpHandler.ConnectCallback`, so DNS rebinding and redirects can't reach localhost, private
+  networks or cloud metadata); redirects re-checked; 8 s / 2 MB / HTML-only limits; robots.txt respected; page text is
+  untrusted data, like documents.
 - Browser hardening (12.2): security headers on every response (nosniff, DENY framing, `default-src 'none'` CSP,
   no-referrer, same-origin CORP), HSTS outside Development, CORS limited to configured origins and the methods/headers
   the frontend uses. Rate limits: auth and public chat per IP, playground per user, plus a global per-user/IP ceiling.
