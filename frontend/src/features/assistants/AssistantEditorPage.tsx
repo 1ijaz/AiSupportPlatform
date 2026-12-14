@@ -13,6 +13,8 @@ const emptyForm: AssistantRequest = {
   isActive: false,
   canCreateTickets: false,
   canRequestRefunds: false,
+  canSearchWeb: false,
+  webSearchDomains: [],
 }
 
 // One page for both "new" (/assistants/new) and "edit" (/assistants/:id).
@@ -34,6 +36,9 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
   const [loaded, setLoaded] = useState<Assistant | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [form, setForm] = useState<AssistantRequest>(emptyForm)
+  // The allowed websites as typed (one per line); turned into a list when saving. The server normalises each one
+  // ("https://www.Samsung.com/uk" → "samsung.com") and rejects anything that isn't a website.
+  const [domainsText, setDomainsText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
@@ -54,7 +59,10 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
           isActive: assistant.isActive,
           canCreateTickets: assistant.canCreateTickets,
           canRequestRefunds: assistant.canRequestRefunds,
+          canSearchWeb: assistant.canSearchWeb,
+          webSearchDomains: assistant.webSearchDomains,
         })
+        setDomainsText(assistant.webSearchDomains.join('\n'))
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
@@ -76,7 +84,11 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
     setError(null)
     setFieldErrors({})
     try {
-      const request = { ...form, description: form.description?.trim() ? form.description : null }
+      const request = {
+        ...form,
+        description: form.description?.trim() ? form.description : null,
+        webSearchDomains: parseDomains(domainsText),
+      }
       if (isNew) {
         const created = await assistantsApi.create(request)
         void navigate(`/assistants/${created.id}`, { replace: true, state: { created: true } })
@@ -84,6 +96,7 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
       }
       const updated = await assistantsApi.update(id, request)
       setLoaded(updated)
+      setDomainsText(updated.webSearchDomains.join('\n'))
       setNotice('Saved.')
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) setFieldErrors(err.fieldErrors)
@@ -221,6 +234,31 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
           Can request refunds: for delivered orders; every refund waits for your approval (Approvals page)
         </label>
 
+        <label className="checkbox">
+          <input type="checkbox" checked={form.canSearchWeb} onChange={(e) => set('canSearchWeb', e.target.checked)} />
+          Can search the web: reads the websites below live (prices, specs) and gives customers the links
+        </label>
+
+        {form.canSearchWeb && (
+          <label>
+            Websites it may search <span className="hint">(one per line, up to {assistantLimits.webSearchDomains})</span>
+            <textarea
+              rows={4}
+              value={domainsText}
+              placeholder={'samsung.com\ndell.com\nyour-shop.example'}
+              onChange={(e) => {
+                setDomainsText(e.target.value)
+                setNotice(null)
+              }}
+            />
+            <span className="hint">
+              Manufacturer and shop sites you trust. Subdomains are included (samsung.com covers www.samsung.com). Only
+              these sites are searched; prices are quoted only when a page publishes them as product data.
+            </span>
+            <FieldError messages={fieldErrors.webSearchDomains} />
+          </label>
+        )}
+
         {!isNew && (
           <div className="readonly-field">
             <span className="muted small">Customer chat link (share it with customers; works while the assistant is active)</span>
@@ -253,6 +291,14 @@ function AssistantEditor({ id }: Readonly<{ id: string | undefined }>) {
 function submitLabel(busy: boolean, isNew: boolean): string {
   if (busy) return 'Saving…'
   return isNew ? 'Create assistant' : 'Save changes'
+}
+
+// One website per line; commas and spaces also separate them, so a pasted list works too.
+function parseDomains(text: string): string[] {
+  return text
+    .split(/[\s,]+/)
+    .map((d) => d.trim())
+    .filter((d) => d.length > 0)
 }
 
 function messageOf(err: unknown): string {

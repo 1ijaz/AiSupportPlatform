@@ -11,6 +11,7 @@ import {
 } from '../../api/publicChatApi'
 import type { StreamEvent } from '../../api/playgroundApi'
 import { Spinner } from '../../components/StatusMessage'
+import { MessageText } from './MessageText'
 import { SourceList } from './SourceList'
 import { useStreamingChat, waitingText, type ChatMessageView } from './useStreamingChat'
 
@@ -210,7 +211,11 @@ function CustomerChat({ publicKey }: Readonly<{ publicKey: string }>) {
           <div className="bubble bubble-assistant">{assistant.welcomeMessage}</div>
           {chat.messages.map((m) => (
             <div key={m.id} className={`bubble bubble-${m.role}${m.status === 'error' ? ' bubble-error' : ''}`}>
-              {m.content || (m.status === 'streaming' ? <span className="typing">{waitingText(m, 'Typing…')}</span> : null)}
+              {m.content ? (
+                m.role === 'assistant' ? <MessageText text={m.content} /> : m.content
+              ) : (
+                m.status === 'streaming' && <span className="typing">{waitingText(m, 'Typing…')}</span>
+              )}
               {m.status === 'streaming' && m.content && <span className="cursor" aria-hidden="true" />}
               {m.status === 'stopped' && <div className="bubble-meta">Stopped.</div>}
               {m.status === 'error' && <div className="bubble-meta">⚠ {m.error}</div>}

@@ -249,6 +249,11 @@ Follow these steps in order. Each one builds on the previous one.
    - **Conversations:** every customer chat, with the sources used and each tool call the assistant made.
 8. **See the dashboard.** The **home page** shows activity for the last 7, 30 or 90 days: conversations, AI replies,
    what needs attention, activity per day and per assistant, tool usage and the state of the knowledge base.
+9. **Live web search (needs SearXNG running).** In the assistant editor tick **Can search the web** and list the websites
+   it may use, one per line (for example `samsung.com` and `dell.com`), then save. Ask in the customer chat: "What are the
+   specs of the Dell XPS 14?" You see "Searching the web…", then an answer with a clickable link. Prices are quoted only
+   when the shop publishes them as product data; otherwise the assistant says so and gives the link. On a CPU an answer
+   with a web search takes about 1–2 minutes.
 
 Developer extras:
 - **API explorer:** http://localhost:5080/scalar. Paste a token from `POST /api/auth/login` into the Bearer box.

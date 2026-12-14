@@ -9,6 +9,7 @@ import {
 } from '../../api/conversationsApi'
 import { ApiError } from '../../api/httpClient'
 import { ErrorMessage, Spinner } from '../../components/StatusMessage'
+import { MessageText } from '../chat/MessageText'
 import { SourceList } from '../chat/SourceList'
 import { ConversationStatusBadge } from './ConversationStatusBadge'
 
@@ -150,7 +151,7 @@ function Message({ message: m }: Readonly<{ message: ConversationMessage }>) {
   const customer = m.role === 'Customer'
   return (
     <div className={`bubble ${customer ? 'bubble-user' : 'bubble-assistant'}${m.outcome === 'Failed' ? ' bubble-error' : ''}`}>
-      {m.content || <span className="typing">(no text)</span>}
+      {m.content ? customer ? m.content : <MessageText text={m.content} /> : <span className="typing">(no text)</span>}
       {m.outcome && outcomeText[m.outcome] && <div className="bubble-meta">{outcomeText[m.outcome]}</div>}
       {!customer && (
         <SourceList

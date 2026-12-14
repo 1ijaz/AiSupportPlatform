@@ -5,7 +5,7 @@ upload their own knowledge base (PDF/TXT/DOCX), and let customers chat with an a
 answers **from that business's documents** (RAG), running fully locally with no paid APIs.
 
 > **Purpose:** learning AI engineering through a real ASP.NET Core + React implementation.
-> Built in small, approved chunks: all 12 phases of [docs/PROJECT-ROADMAP.md](docs/PROJECT-ROADMAP.md) are complete.
+> Built in small, approved chunks: all 13 phases of [docs/PROJECT-ROADMAP.md](docs/PROJECT-ROADMAP.md) are complete.
 
 ## What it does
 
@@ -15,6 +15,8 @@ answers **from that business's documents** (RAG), running fully locally with no 
   streamed token by token; "I don't have that information" when the documents don't say.
 - **Tools:** the assistant looks up products and orders (order number + email), creates support tickets and requests
   refunds, which wait for a person's approval before the paused agent resumes (Microsoft Agent Framework).
+- **Live web search (Phase 13):** an assistant can be allowed to search chosen websites (e.g. samsung.com, dell.com)
+  through a self-hosted SearXNG, read the pages safely and answer with current prices/specs and links.
 - **Conversations, tickets and approvals** pages for the team, and a **dashboard** with the period's activity.
 - **Multi-tenant and secured:** every business sees only its own data (enforced in the database layer and tested
   route by route); see [docs/SECURITY.md](docs/SECURITY.md).
@@ -284,7 +286,7 @@ knowledge base. Charts are hand-made SVG/CSS (no chart library), in light and da
 | Document | What's in it |
 |---|---|
 | [docs/RUNNING.md](docs/RUNNING.md) | How to install, set up, start and try the application; troubleshooting |
-| [docs/PROJECT-ROADMAP.md](docs/PROJECT-ROADMAP.md) | The 12 phases and every chunk, with the log of what each commit did |
+| [docs/PROJECT-ROADMAP.md](docs/PROJECT-ROADMAP.md) | The 13 phases and every chunk, with the log of what each commit did |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the backend and frontend are organised, the data model, AI pipeline, design decisions |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, protections and their tests, accepted risks, deployment checklist |
 | [docs/LEARNING-NOTES.md](docs/LEARNING-NOTES.md) | What each chunk teaches (AI engineering, ASP.NET Core, React) and interview notes |

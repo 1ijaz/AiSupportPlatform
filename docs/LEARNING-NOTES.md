@@ -993,9 +993,24 @@ data masked. Phase 10 builds agents on top of this tool layer.
 - **Small models still invent:** with correct passages the 2B model sometimes added a wrong spec. Grounding reduces
   hallucination but doesn't remove it; showing the source link lets the customer check.
 
+### Chunk 13.4: Web search in the UI, and tuning from live results
+- **Look at what the model actually got:** a weak answer ("couldn't find specs") wasn't the model's fault. Printing the
+  tool result showed two Samsung monitor pages among three sources for a Dell question (each site: query returns that
+  site's best hit, relevant or not) and "specs" that were marketing paragraphs and CSS. Ranking hits by the question's
+  words and filtering specs turned the answer into the right price, real specs and a link.
+- **Rendering model output safely:** never inject it as HTML. Split the text into plain strings and React elements;
+  only http(s) URLs become links (no javascript: URLs), with `rel="noopener noreferrer nofollow"` and a new tab.
+- **Whose links are clickable matters:** links written by the assistant came from allowed websites; links typed by
+  customers stay plain text in the staff view, so a customer can't hand the team a phishing link to click.
+- **Keep the form close to the API:** the textarea is free text, the server normalises and validates the domains and
+  its field error is shown next to the box; the UI doesn't duplicate the rules.
+
 ---
 
 ## Part E: Interview Notes
+- *"How do you debug a bad RAG answer?"* Look at what was retrieved before blaming the model: log or replay the exact
+  context it received. Most bad answers come from bad retrieval (irrelevant sources, noise, missing facts), which is
+  fixed in ranking and cleaning, not in the prompt.
 - *"How would you let a chatbot answer from the live web safely?"* Search only an allow-list of sites the business
   chose (enforced server-side), fetch pages through an SSRF-safe client (public IPs only, checked at connect time, size and
   time limits, robots.txt), treat page text as untrusted data, prefer structured data (schema.org) for facts like prices,

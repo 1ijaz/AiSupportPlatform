@@ -44,6 +44,7 @@ public sealed partial class WebSearchTools(
     public const int PassageSize = 600;
     public const int MaxProductsPerSource = 3;
     public const int MaxSpecsShown = 12;
+    public const int MaxSpecLength = 160;      // longer "specs" are marketing paragraphs, not facts
     private const int CandidatePassages = 12;   // passages embedded per search, after the word filter
 
     private static readonly TextChunker Chunker = new(new ChunkingSettings { ChunkSize = PassageSize, ChunkOverlap = 100 });
@@ -82,6 +83,7 @@ public sealed partial class WebSearchTools(
                 "The web search is not available right now. Tell the customer you can't check online at the moment; don't guess.",
                 ToolCallOutcome.Failed, "Web search unavailable");
         }
+        hits = RankByRelevance(hits, query);
         if (hits.Count == 0)
             return WebSearchToolResult.Empty(
                 $"Nothing found on {string.Join(", ", domains)}. Tell the customer you couldn't find it on these websites; don't guess.",
@@ -156,11 +158,31 @@ public sealed partial class WebSearchTools(
         System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex PriceInText();
 
+    // One site: query per website means every website returns its best match, even when it has nothing to do with the
+    // question (seen live: "Dell XPS 14" also brought back Samsung monitors). Results are scored by how many of the
+    // question's words appear in their title, address and snippet; only those close to the best score are kept, best
+    // first (ties keep the search's own order). No match at all = nothing relevant found.
+    public static IReadOnlyList<WebSearchResult> RankByRelevance(IReadOnlyList<WebSearchResult> hits, string query)
+    {
+        var words = QueryWords(query);
+        if (words.Count == 0 || hits.Count == 0)
+            return hits;
+        var scored = hits
+            .Select(h => (Hit: h, Score: words.Count(w => $"{h.Title} {h.Url} {h.Snippet}".Contains(w, StringComparison.OrdinalIgnoreCase))))
+            .ToList();
+        var best = scored.Max(s => s.Score);
+        if (best == 0)
+            return [];
+        var threshold = Math.Max(1, (best + 1) / 2);
+        return [.. scored.Where(s => s.Score >= threshold).OrderByDescending(s => s.Score).Select(s => s.Hit)];
+    }
+
     // Words worth matching: letters/digits, 2+ characters, minus filler words; model numbers like "a55" or "14" count.
     public static List<string> QueryWords(string query)
     {
         string[] filler = ["the", "and", "for", "with", "what", "how", "much", "does", "price", "prices", "cost", "spec", "specs",
-            "specification", "specifications", "is", "of", "in", "on", "a", "an", "to"];
+            "specification", "specifications", "is", "of", "in", "on", "a", "an", "to", "availability", "available", "stock", "buy",
+            "latest", "new", "details"];
         return [.. query.ToLowerInvariant()
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Select(w => new string([.. w.Where(char.IsLetterOrDigit)]))
@@ -179,7 +201,18 @@ public sealed partial class WebSearchTools(
         if (p.Availability is not null) parts.Add(p.Availability);
         if (p.Sku is not null) parts.Add($"SKU {p.Sku}");
         var line = string.Join("; ", parts);
-        return p.Specs.Count == 0 ? line : $"{line}. Specs: {string.Join("; ", p.Specs.Take(MaxSpecsShown))}";
+        var specs = p.Specs.Where(UsefulSpec).Take(MaxSpecsShown).ToList();
+        return specs.Count == 0 ? line : $"{line}. Specs: {string.Join("; ", specs)}";
+    }
+
+    // "Processor: Intel Core Ultra 7" is a fact; a 600-character feature description, CSS or an empty "Power: } }" isn't.
+    public static bool UsefulSpec(string spec)
+    {
+        if (spec.Length > MaxSpecLength)
+            return false;
+        var colon = spec.IndexOf(": ", StringComparison.Ordinal);
+        var value = colon < 0 ? spec : spec[(colon + 2)..];
+        return value.Any(char.IsLetterOrDigit) && !spec.Contains('{') && !spec.Contains('}');   // braces: CSS or template code
     }
 }
 

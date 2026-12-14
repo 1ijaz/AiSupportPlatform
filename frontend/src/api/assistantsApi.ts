@@ -6,6 +6,7 @@ export const assistantLimits = {
   description: 500,
   welcomeMessage: 500,
   systemInstructions: 4000,
+  webSearchDomains: 10,
 } as const
 
 export interface AssistantRequest {
@@ -16,6 +17,8 @@ export interface AssistantRequest {
   isActive: boolean
   canCreateTickets: boolean
   canRequestRefunds: boolean
+  canSearchWeb: boolean
+  webSearchDomains: string[]
 }
 
 export interface AssistantSummary {
@@ -31,6 +34,8 @@ export interface Assistant extends AssistantSummary {
   systemInstructions: string
   canCreateTickets: boolean
   canRequestRefunds: boolean
+  canSearchWeb: boolean
+  webSearchDomains: string[]
   publicKey: string
   createdAtUtc: string
 }

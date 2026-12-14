@@ -4,6 +4,7 @@ import { assistantsApi, type Assistant } from '../../api/assistantsApi'
 import { ApiError } from '../../api/httpClient'
 import { chatLimits, playgroundApi, type PlaygroundDone } from '../../api/playgroundApi'
 import { ErrorMessage, Spinner } from '../../components/StatusMessage'
+import { MessageText } from '../chat/MessageText'
 import { SourceList } from '../chat/SourceList'
 import { useStreamingChat, waitingText } from '../chat/useStreamingChat'
 import { StatusBadge } from './AssistantsListPage'
@@ -97,7 +98,11 @@ function Playground({ assistantId }: Readonly<{ assistantId: string }>) {
         <div className="bubble bubble-assistant">{assistant.welcomeMessage}</div>
         {chat.messages.map((m) => (
           <div key={m.id} className={`bubble bubble-${m.role}${m.status === 'error' ? ' bubble-error' : ''}`}>
-            {m.content || (m.status === 'streaming' ? <span className="typing">{waitingText(m, 'Thinking…')}</span> : null)}
+            {m.content ? (
+              m.role === 'assistant' ? <MessageText text={m.content} /> : m.content
+            ) : (
+              m.status === 'streaming' && <span className="typing">{waitingText(m, 'Thinking…')}</span>
+            )}
             {m.status === 'streaming' && m.content && <span className="cursor" aria-hidden="true" />}
             {m.status === 'stopped' && <div className="bubble-meta">Stopped.</div>}
             {m.tools && m.tools.length > 0 && (

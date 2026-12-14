@@ -159,6 +159,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .bubble-user { align-self: flex-end; background: var(--accent); color: #fff; }
 .bubble-error { border-color: var(--error-text); }
 .bubble-meta { margin-top: 0.3rem; font-size: 0.75em; color: var(--muted); }
+.bubble .web-link { overflow-wrap: anywhere; } /* long product URLs wrap instead of widening the bubble */
 .bubble-error .bubble-meta { color: var(--error-text); }
 .typing { color: var(--muted); font-style: italic; }
 .cursor {
