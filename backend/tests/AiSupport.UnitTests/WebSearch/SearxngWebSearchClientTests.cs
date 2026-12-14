@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using AiSupport.Api.Domain;
 using AiSupport.Api.Features.WebSearch;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;

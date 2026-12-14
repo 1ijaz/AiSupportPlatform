@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using AiSupport.Api.Data;
+using AiSupport.Api.Features.WebSearch;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 
@@ -20,7 +21,7 @@ public interface IAssistantToolbox
 }
 
 public sealed class AssistantToolbox(AppDbContext db, ProductTools products, OrderTools orders,
-    TicketTools tickets, RefundTools refunds) : IAssistantToolbox
+    TicketTools tickets, RefundTools refunds, WebSearchTools web) : IAssistantToolbox
 {
     public async Task<IReadOnlyList<AITool>> CreateToolsAsync(ToolContext context, CancellationToken cancellationToken)
     {
@@ -59,6 +60,17 @@ public sealed class AssistantToolbox(AppDbContext db, ProductTools products, Ord
                  [Description(RefundTools.ReasonDescription)] string reason,
                  CancellationToken ct) => refunds.ExecuteAsync(context, orderNumber, ct),
                 Options(ToolNames.RequestRefund, RefundTools.Description))));
+
+        // Phase 13: live web search, only if switched on, and only on the websites the business listed. The list is read
+        // here, on the server, and captured by the lambda: the model chooses WHAT to search for, never WHERE.
+        var webDomains = await db.Assistants
+            .Where(a => a.Id == context.AssistantId && a.CanSearchWeb)
+            .Select(a => a.WebSearchDomains)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (webDomains is { Count: > 0 })
+            tools.Add(AIFunctionFactory.Create(
+                ([Description(WebSearchTools.QueryDescription)] string query, CancellationToken ct) => web.SearchAsync(webDomains, query, ct),
+                Options(ToolNames.SearchWeb, WebSearchTools.Description)));
 
         return tools;
     }

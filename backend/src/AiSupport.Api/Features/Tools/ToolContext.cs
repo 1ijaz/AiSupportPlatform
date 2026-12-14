@@ -30,6 +30,7 @@ public static class ToolNames
     public const string CheckOrderStatus = "check_order_status";
     public const string CreateSupportTicket = "create_support_ticket";
     public const string RequestRefund = "request_refund";
+    public const string SearchWeb = "search_web";
 }
 
 // What the PEOPLE see while a tool runs ("Checking the order…" in the chat, labels on the conversation page): plain
@@ -42,6 +43,7 @@ public static class ToolLabels
         ToolNames.CheckOrderStatus => "Checking the order",
         ToolNames.CreateSupportTicket => "Creating a support ticket",
         ToolNames.RequestRefund => "Requesting a refund",
+        ToolNames.SearchWeb => "Searching the web",
         _ => "Looking something up",
     };
 }

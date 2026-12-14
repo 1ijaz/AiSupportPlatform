@@ -59,5 +59,5 @@ public sealed class WebSearchSettings
 
     // Passages (chunks of the pages' text) handed to the model per search, chosen by similarity to the question.
     [Range(1, 10)]
-    public int PassagesPerSearch { get; init; } = 4;
+    public int PassagesPerSearch { get; init; } = 3;
 }

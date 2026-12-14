@@ -26,5 +26,8 @@ public sealed class AssistantConfiguration : IEntityTypeConfiguration<Assistant>
         // Globally unique: the public chat (Phase 7) finds an assistant by key alone, before any tenant is known.
         builder.Property(a => a.PublicKey).IsRequired().HasMaxLength(Assistant.PublicKeyLength).IsFixedLength();
         builder.HasIndex(a => a.PublicKey).IsUnique();
+
+        // Phase 13: a PostgreSQL text[] column (Npgsql maps List<string> to an array). Existing rows get an empty list.
+        builder.Property(a => a.WebSearchDomains).IsRequired().HasDefaultValueSql("'{}'::text[]");
     }
 }

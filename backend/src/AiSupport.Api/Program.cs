@@ -214,6 +214,7 @@ builder.Services.AddScoped<ProductTools>();
 builder.Services.AddScoped<OrderTools>();
 builder.Services.AddScoped<TicketTools>();
 builder.Services.AddScoped<RefundTools>();
+builder.Services.AddScoped<WebSearchTools>();   // Phase 13
 builder.Services.AddScoped<RefundApprovalFlow>();   // 10.3: human-in-the-loop refunds
 builder.Services.AddScoped<AnalyticsService>();   // Phase 11: dashboard figures
 builder.Services.AddScoped<ToolInvoker>();

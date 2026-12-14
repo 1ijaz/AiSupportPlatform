@@ -134,6 +134,10 @@ namespace AiSupport.Api.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("can_request_refunds");
 
+                    b.Property<bool>("CanSearchWeb")
+                        .HasColumnType("boolean")
+                        .HasColumnName("can_search_web");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at_utc");
@@ -169,6 +173,13 @@ namespace AiSupport.Api.Data.Migrations
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at_utc");
+
+                    b.PrimitiveCollection<List<string>>("WebSearchDomains")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("web_search_domains")
+                        .HasDefaultValueSql("'{}'::text[]");
 
                     b.Property<string>("WelcomeMessage")
                         .IsRequired()

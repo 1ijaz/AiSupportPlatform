@@ -17,6 +17,7 @@ public sealed class Assistant : ITenantOwned
     // is sent with EVERY chat request, so instructions must stay concise.
     public const int SystemInstructionsMaxLength = 4000;
     public const int PublicKeyLength = 22; // 16 random bytes in Base64Url
+    public const int MaxWebSearchDomains = 10;
 
     public Guid Id { get; private set; } = Guid.CreateVersion7();
 
@@ -47,6 +48,13 @@ public sealed class Assistant : ITenantOwned
     // for a person in the business to approve it (human in the loop) before anything changes.
     public bool CanRequestRefunds { get; private set; }
 
+    // May the AI search the web (Phase 13)? Off by default. Even when on, it may only read pages on the websites listed in
+    // WebSearchDomains (e.g. "samsung.com", "dell.com"): the business decides which sources its assistant trusts.
+    public bool CanSearchWeb { get; private set; }
+
+    // Bare domains, normalised ("https://www.Samsung.com/uk" → "samsung.com"); subdomains are included. text[] column.
+    public List<string> WebSearchDomains { get; private set; } = [];
+
     // Unguessable id customers use to reach this assistant without logging in (Phase 7 chat link/widget).
     // Not a secret like a password (it will appear in web pages), but random so it can't be enumerated.
     public string PublicKey { get; private set; } = NewPublicKey();
@@ -57,10 +65,12 @@ public sealed class Assistant : ITenantOwned
     // INVARIANTS (Chunk 3.4): every value is trimmed and validated here, so an Assistant can't hold
     // invalid data no matter which code creates or changes it. Field names match the request DTO.
     public Assistant(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive = false,
-        bool canCreateTickets = false, bool canRequestRefunds = false)
+        bool canCreateTickets = false, bool canRequestRefunds = false, bool canSearchWeb = false,
+        IReadOnlyCollection<string>? webSearchDomains = null)
     {
         Name = WelcomeMessage = SystemInstructions = "";
-        Apply(name, description, welcomeMessage, systemInstructions, isActive, canCreateTickets, canRequestRefunds);
+        Apply(name, description, welcomeMessage, systemInstructions, isActive, canCreateTickets, canRequestRefunds, canSearchWeb,
+            webSearchDomains ?? []);
     }
 
     // For EF Core when loading rows: data already in the database is not re-validated on read.
@@ -70,21 +80,24 @@ public sealed class Assistant : ITenantOwned
     }
 
     public void Update(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive,
-        bool canCreateTickets = false, bool canRequestRefunds = false)
+        bool canCreateTickets = false, bool canRequestRefunds = false, bool canSearchWeb = false,
+        IReadOnlyCollection<string>? webSearchDomains = null)
     {
-        Apply(name, description, welcomeMessage, systemInstructions, isActive, canCreateTickets, canRequestRefunds);
+        Apply(name, description, welcomeMessage, systemInstructions, isActive, canCreateTickets, canRequestRefunds, canSearchWeb,
+            webSearchDomains ?? []);
         UpdatedAtUtc = DateTimeOffset.UtcNow;
     }
 
     // Validate EVERYTHING first, then assign: a failed update must not leave the entity half-changed.
     private void Apply(string name, string? description, string welcomeMessage, string systemInstructions, bool isActive,
-        bool canCreateTickets, bool canRequestRefunds)
+        bool canCreateTickets, bool canRequestRefunds, bool canSearchWeb, IReadOnlyCollection<string> webSearchDomains)
     {
         var validName = DomainText.Required(name, "Name", "Name", NameMaxLength, NameMinLength);
         var validDescription = DomainText.Optional(description, "Description", "Description", DescriptionMaxLength);
         var validWelcome = DomainText.Required(welcomeMessage, "WelcomeMessage", "Welcome message", WelcomeMessageMaxLength);
         var validInstructions = DomainText.Required(
             systemInstructions, "SystemInstructions", "System prompt", SystemInstructionsMaxLength);
+        var validDomains = ValidDomains(webSearchDomains, canSearchWeb);
 
         Name = validName;
         Description = validDescription;
@@ -93,6 +106,27 @@ public sealed class Assistant : ITenantOwned
         IsActive = isActive;
         CanCreateTickets = canCreateTickets;
         CanRequestRefunds = canRequestRefunds;
+        CanSearchWeb = canSearchWeb;
+        WebSearchDomains = validDomains;
+    }
+
+    // Each entry must be a public domain name; duplicates are dropped. Web search needs at least one site: without one
+    // the switch would offer a tool that can never find anything.
+    private static List<string> ValidDomains(IReadOnlyCollection<string> domains, bool canSearchWeb)
+    {
+        var valid = new List<string>();
+        foreach (var entry in domains.Where(d => !string.IsNullOrWhiteSpace(d)))
+        {
+            var domain = WebDomains.Normalize(entry)
+                ?? throw new DomainValidationException("WebSearchDomains", $"'{entry.Trim()}' is not a website domain (for example samsung.com).");
+            if (!valid.Contains(domain))
+                valid.Add(domain);
+        }
+        if (valid.Count > MaxWebSearchDomains)
+            throw new DomainValidationException("WebSearchDomains", $"An assistant can search at most {MaxWebSearchDomains} websites.");
+        if (canSearchWeb && valid.Count == 0)
+            throw new DomainValidationException("WebSearchDomains", "Add at least one website the assistant may search.");
+        return valid;
     }
 
     // 128 bits from a cryptographic RNG: guessing a valid key is practically impossible.

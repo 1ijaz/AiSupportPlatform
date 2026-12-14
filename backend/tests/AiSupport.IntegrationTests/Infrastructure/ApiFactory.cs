@@ -75,12 +75,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<IChatClient>(FakeChat);
             services.RemoveAll<IEmbeddingGenerator<string, Embedding<float>>>();
             services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(FakeEmbeddings);
+            services.RemoveAll<AiSupport.Api.Features.WebSearch.IWebSearchClient>();
+            services.AddSingleton<AiSupport.Api.Features.WebSearch.IWebSearchClient>(FakeWeb);
+            services.RemoveAll<AiSupport.Api.Features.WebSearch.IWebPageFetcher>();
+            services.AddSingleton<AiSupport.Api.Features.WebSearch.IWebPageFetcher>(FakeWeb);
         });
     }
 
     public FakeChatClient FakeChat { get; } = new();
 
     public FakeEmbeddingGenerator FakeEmbeddings { get; } = new();
+
+    public FakeWeb FakeWeb { get; } = new();
 
     public string StorageRoot { get; } = Path.Combine(Path.GetTempPath(), "aisupport-tests", Guid.NewGuid().ToString("N"));
 

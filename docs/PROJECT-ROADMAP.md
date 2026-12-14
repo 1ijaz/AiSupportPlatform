@@ -1,6 +1,6 @@
 # Project Roadmap
 
-**Current status:** Phases 0–12 complete (2026-12-13). Phase 13 (live web search) in progress: 13.1–13.2 done. Next: **13.3** `search_web` tool.
+**Current status:** Phases 0–12 complete (2026-12-13). Phase 13 (live web search) in progress: 13.1–13.3 done. Next: **13.4** frontend + browser E2E.
 
 Legend: ✅ done · 🔄 in progress · ⬜ pending
 
@@ -89,7 +89,7 @@ Assistants that answer from live web pages (e.g. phone and laptop prices and spe
 sites), found through a self-hosted SearXNG and restricted to a per-assistant list of allowed domains.
 - ✅ 13.1 SearXNG in Docker + backend search client (domain allow-list), settings, health check
 - ✅ 13.2 Safe page fetcher (SSRF guard, robots.txt, limits) + extraction (schema.org product data, main text)
-- ⬜ 13.3 `search_web` tool: search → read top pages → RAG over passages → cited answer; per-assistant switch + allowed domains
+- ✅ 13.3 `search_web` tool: search → read top pages → RAG over passages → cited answer; per-assistant switch + allowed domains
 - ⬜ 13.4 Frontend (switch, domains, web sources as links) + browser E2E with the real model
 
 ---
@@ -145,3 +145,4 @@ sites), found through a self-hosted SearXNG and restricted to a per-assistant li
 | 12.2 | 2026-12-13 | Security pass: security headers middleware + HSTS, CORS narrowed to used methods/headers, global per-user/IP rate limit (300/min) + playground limit (20/min), 1 MB body limit with 413 (was 500), reviewed prompt injection/uploads/auth (sound); no vulnerable NuGet/npm packages; docs/SECURITY.md (`a7814c3`) |
 | 12.3 | 2026-12-13 | `scripts/dev.ps1` one-command dev startup (checks PostgreSQL, Docker/Qdrant, Ollama + models, secrets without printing them; starts what's down; API + Vite in their own windows; `-CheckOnly`, `-Migrate`, `-NoFrontend`, `-NoBrowser`); final README (features, quick start, docs index) and docs; phase-end: 353 tests, browser E2E 41/41 (refunds 13, tools 14, dashboard 14). Project complete (`d91b49a`) |
 | 13.1–13.2 | 2026-12-14 | SearXNG (pinned 2026.12.12, 127.0.0.1:8888, JSON on, limiter off) + `SearxngWebSearchClient` (one `site:` query per allowed domain, merged round-robin, re-checked against the allow-list) + health check (Degraded); `SafeWebFetcher` (http/https on 80/443 only, every resolved IP must be public, checked at connect time; manual redirects ≤ 3; 8 s, 2 MB, HTML only; robots.txt) + `WebPageExtractor` (AngleSharp; JSON-LD Product/ProductGroup/@graph/AggregateOffer → price, currency, availability, specs; main text without menus/scripts/hidden parts, tables as "a \| b"); live check: Dell XPS 14 1899.99 USD in stock with 25 specs, Samsung IE A55 559.00 EUR; `dev.ps1` checks SearXNG |
+| 13.3 | 2026-12-14 | `Assistant.CanSearchWeb` + `WebSearchDomains` (text[], ≤ 10, normalised; migration `AddAssistantWebSearch`); `search_web` tool (`WebSearchTools`): domains from the server, SearXNG search → top 3 pages read in parallel → extract → 600-char chunks, keyword prefilter (12) + embedding rerank → 3 passages; prices only from structured product data (amounts in passage text masked as "[price]", because JS-rendered pages carry placeholder prices); sources with website + link; cached 30 min per business + domains + query; label "Searching the web"; audited ("2 of 2 page(s) read…", failures as Failed). Live: answers in ~35–60 s on CPU, tool ~9–10 s |

@@ -979,9 +979,27 @@ data masked. Phase 10 builds agents on top of this tool layer.
   and availability. Reading it is more reliable than asking a model to find "$1,899.99" in 15,000 characters of text.
 - **Be a polite robot:** honour robots.txt, identify yourself in the User-Agent, keep requests few and cached.
 
+### Chunk 13.3: The `search_web` tool (live RAG)
+- **Retrieval at question time:** search → read the top pages → split into passages → keep the few closest to the question
+  (cheap keyword prefilter first, then embeddings to rerank) → give them to the model with their links. Same RAG, but the
+  "index" is built for one question and thrown away (cached for 30 minutes).
+- **Less is faster on a CPU:** the first version sent ~4 pages of text and products; prompt processing took minutes. Three
+  passages of 600 characters and at most 12 specs per product cut answers from ~235 s to ~57 s with the same quality.
+- **Not everything in the HTML is true:** pages that fill prices in with JavaScript ship placeholder prices in their HTML
+  (the model quoted "£2,399.00" from Samsung India that way). Fix: prices only from structured product data; amounts in
+  free text are masked as "[price]". Decide which source is authoritative for each kind of fact.
+- **The allow-list is the business's decision, enforced in code:** the tool gets the domains from the database, so a
+  customer can't talk the model into searching elsewhere; results are re-checked against the list.
+- **Small models still invent:** with correct passages the 2B model sometimes added a wrong spec. Grounding reduces
+  hallucination but doesn't remove it; showing the source link lets the customer check.
+
 ---
 
 ## Part E: Interview Notes
+- *"How would you let a chatbot answer from the live web safely?"* Search only an allow-list of sites the business
+  chose (enforced server-side), fetch pages through an SSRF-safe client (public IPs only, checked at connect time, size and
+  time limits, robots.txt), treat page text as untrusted data, prefer structured data (schema.org) for facts like prices,
+  keep the context small, cache results, cite every source with its link, and audit each search.
 - *"How does LLM function calling work, and who executes the function?"* The application sends tool definitions (JSON
   schemas); the model returns a call request with arguments; the APPLICATION validates and executes it and sends the result
   back; the model then writes the answer. The model never executes anything, so authorization lives in the tool code.

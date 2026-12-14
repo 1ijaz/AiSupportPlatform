@@ -29,7 +29,10 @@ public sealed record AssistantRequest(
     bool IsActive,
 
     bool CanCreateTickets = false,    // optional in JSON: older clients leave the ticket tool off
-    bool CanRequestRefunds = false);  // 10.3: same for refund requests (each one still needs a person's approval)
+    bool CanRequestRefunds = false,   // 10.3: same for refund requests (each one still needs a person's approval)
+
+    bool CanSearchWeb = false,        // Phase 13: live web search, only on the listed websites
+    IReadOnlyList<string>? WebSearchDomains = null);
 
 // List view: just enough for a table. SystemInstructions can be long, so it's left out.
 public sealed record AssistantSummaryResponse(
@@ -48,4 +51,6 @@ public sealed record AssistantResponse(
     bool CanRequestRefunds,
     string PublicKey,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    bool CanSearchWeb,
+    IReadOnlyList<string> WebSearchDomains);
