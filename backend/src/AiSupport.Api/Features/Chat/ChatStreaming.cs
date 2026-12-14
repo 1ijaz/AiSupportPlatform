@@ -3,6 +3,8 @@ using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
 using System.Text;
 using AiSupport.Api.AI;
+using AiSupport.Api.Features.Tools;
+using AiSupport.Api.Features.WebSearch;
 using Microsoft.Extensions.AI;
 
 namespace AiSupport.Api.Features.Chat;
@@ -48,6 +50,8 @@ public static class ChatStreaming
         string? model = null;
         UsageDetails? usage = null;
         var text = new StringBuilder();   // the whole answer, for the done event (citations) and Completed
+        var toolNames = new Dictionary<string, string>();   // call id → tool name, to recognise results
+        var webResults = new List<System.Text.Json.JsonElement>();   // what search_web returned (13.4: links)
         // Until proven otherwise, the stream was cut short: the client disconnected (Stop, closed tab) or something threw.
         var outcome = ChatStreamOutcome.Cancelled;
         try
@@ -79,6 +83,11 @@ public static class ChatStreaming
                 if (events.Tool is not null)
                     foreach (var call in calls)
                         yield return new SseItem<TEvent>(events.Tool(call.Name));
+                foreach (var call in calls)
+                    toolNames[call.CallId] = call.Name;
+                foreach (var result in update.Contents.OfType<FunctionResultContent>())
+                    if (toolNames.GetValueOrDefault(result.CallId) == ToolNames.SearchWeb && result.Result is System.Text.Json.JsonElement json)
+                        webResults.Add(json);
 
                 if (!string.IsNullOrEmpty(update.Text))
                 {
@@ -111,6 +120,15 @@ public static class ChatStreaming
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+
+            // 13.4: the answer used the web but the model left out the link (small models often do, despite the
+            // instruction). The customer must be able to check where a price or spec came from, so it's added here.
+            if (WebSearchTools.MissingSourceLine(webResults, text.ToString()) is { } sourceLine)
+            {
+                text.Append(sourceLine);
+                yield return new SseItem<TEvent>(events.Delta(sourceLine));
+            }
+
             outcome = ChatStreamOutcome.Completed;
             yield return new SseItem<TEvent>(events.Done(new ChatStreamSummary(
                 model, stopwatch.ElapsedMilliseconds, usage?.InputTokenCount, usage?.OutputTokenCount, text.ToString())));

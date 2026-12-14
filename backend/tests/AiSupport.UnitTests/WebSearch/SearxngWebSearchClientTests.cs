@@ -38,7 +38,22 @@ public sealed class SearxngWebSearchClientTests
         NullLogger<SearxngWebSearchClient>.Instance);
 
     [Fact]
-    public async Task Each_allowed_domain_gets_its_own_site_query_and_results_are_interleaved()
+    public async Task One_ordinary_search_is_enough_when_it_finds_the_allowed_websites()
+    {
+        var handler = new FakeSearxng(_ => Json(
+            ("https://www.amazon.com/a55", "Elsewhere"),
+            ("https://www.gsmarena.com/a55", "A55 specs"),
+            ("https://www.samsung.com/a55", "A55")));
+
+        var results = await Client(handler).SearchAsync("galaxy a55 specs", ["samsung.com", "gsmarena.com", "dell.com"], _ct);
+
+        Assert.Equal(["galaxy a55 specs"], handler.Queries);   // no per-site searches
+        Assert.Equal(["https://www.gsmarena.com/a55", "https://www.samsung.com/a55"], results.Select(r => r.Url));
+        Assert.Equal("Some preview", results[0].Snippet);   // whitespace collapsed
+    }
+
+    [Fact]
+    public async Task Too_few_results_mean_one_site_query_per_domain_and_results_are_interleaved()
     {
         var handler = new FakeSearxng(q => q.Contains("site:samsung.com")
             ? Json(("https://www.samsung.com/a55", "A55"), ("https://www.samsung.com/a35", "A35"))
@@ -46,10 +61,26 @@ public sealed class SearxngWebSearchClientTests
 
         var results = await Client(handler).SearchAsync("galaxy a55 price", ["samsung.com", "dell.com"], _ct);
 
-        Assert.Equal(["galaxy a55 price site:dell.com", "galaxy a55 price site:samsung.com"], handler.Queries.Order());   // run in parallel
-        Assert.Equal(["https://www.samsung.com/a55", "https://www.dell.com/xps", "https://www.samsung.com/a35"],
+        Assert.Equal(["galaxy a55 price", "galaxy a55 price site:dell.com", "galaxy a55 price site:samsung.com"],
+            handler.Queries.Order());
+        Assert.Equal(["https://www.dell.com/xps", "https://www.samsung.com/a55", "https://www.samsung.com/a35"],
             results.Select(r => r.Url));
-        Assert.Equal("Some preview", results[0].Snippet);   // whitespace collapsed
+    }
+
+    [Fact]
+    public async Task Engines_that_refused_are_an_outage_not_an_empty_result()
+    {
+        // What SearXNG answers when DuckDuckGo shows a CAPTCHA and Google is rate-limited: 200, no results.
+        var blocked = new FakeSearxng(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                "{\"results\":[],\"unresponsive_engines\":[[\"duckduckgo\",\"CAPTCHA\"],[\"google\",\"too many requests\"]]}",
+                Encoding.UTF8, "application/json"),
+        });
+        await Assert.ThrowsAsync<WebSearchUnavailableException>(() => Client(blocked).SearchAsync("a55", ["samsung.com"], _ct));
+
+        var nothing = new FakeSearxng(_ => Json());
+        Assert.Empty(await Client(nothing).SearchAsync("a55", ["samsung.com"], _ct));
     }
 
     [Fact]

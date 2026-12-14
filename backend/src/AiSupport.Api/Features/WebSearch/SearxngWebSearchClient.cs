@@ -8,9 +8,14 @@ namespace AiSupport.Api.Features.WebSearch;
 // Talks to SearXNG's JSON API: GET /search?q=...&format=json. (JSON output must be switched on in SearXNG's settings,
 // see infra/searxng/settings.yml; by default SearXNG only serves HTML and answers 403 to format=json.)
 //
-// Restricting to allowed domains: engines understand "site:example.com", so each allowed domain gets its own query,
-// run in parallel, and the results are merged round-robin (the best hit from each site first). Engines sometimes ignore
-// "site:", so every result is ALSO checked against the allow-list afterwards.
+// Restricting to allowed domains, in two steps:
+//   1. One ordinary search for the question; the results from the allowed websites are kept. For popular products the
+//      big sites (gsmarena.com, samsung.com...) are usually among them, and it costs ONE request to the engines.
+//   2. Only if that gives fewer than MinResultsFromBroadSearch, each allowed domain gets its own "site:example.com"
+//      query, in parallel. (Engines don't support "site:a OR site:b".) Measured live: sending one query per website
+//      for every question got the engines to block this machine within an hour (CAPTCHA, "too many requests").
+// Results are merged round-robin (the best hit from each list first). Engines sometimes ignore "site:", so every
+// result is ALSO checked against the allow-list.
 public sealed class SearxngWebSearchClient(
     HttpClient http, IOptions<WebSearchSettings> options, ILogger<SearxngWebSearchClient> logger) : IWebSearchClient
 {
@@ -24,25 +29,35 @@ public sealed class SearxngWebSearchClient(
         if (allowedDomains.Count == 0)
             return [];
 
+        // 1. One ordinary search.
+        var broad = await QueryAsync(query, cancellationToken);
+        var fromBroad = Merge([broad ?? []], allowedDomains);
+        if (fromBroad.Count >= _settings.MinResultsFromBroadSearch)
+            return fromBroad;
+
+        // 2. Not enough: one site: query per allowed website.
         var domains = allowedDomains.Take(_settings.MaxDomainsPerSearch).ToList();
         var perDomain = await Task.WhenAll(domains.Select(domain => QueryAsync($"{query} site:{domain}", cancellationToken)));
 
         // Every query failed (not "no results": FAILED) → the engine itself is the problem.
-        if (perDomain.All(r => r is null))
+        if (broad is null && perDomain.All(r => r is null))
             throw new WebSearchUnavailableException("The web search service is not reachable.");
 
+        return Merge([broad ?? [], .. perDomain.Select(r => r ?? [])], allowedDomains);
+    }
+
+    // Round-robin over the lists (only allowed, not yet seen results), up to MaxResults.
+    private List<WebSearchResult> Merge(List<List<WebSearchResult>> lists, IReadOnlyCollection<string> allowedDomains)
+    {
+        var allowed = lists.Select(l => l.Where(hit => WebDomains.IsAllowed(hit.Url, allowedDomains)).ToList()).ToList();
         var merged = new List<WebSearchResult>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var lists = perDomain.Select(r => r ?? []).ToList();
-        for (var rank = 0; merged.Count < _settings.MaxResults && lists.Any(l => rank < l.Count); rank++)
+        for (var rank = 0; merged.Count < _settings.MaxResults && allowed.Any(l => rank < l.Count); rank++)
         {
-            foreach (var list in lists)
+            foreach (var list in allowed)
             {
-                if (rank >= list.Count || merged.Count >= _settings.MaxResults)
-                    continue;
-                var hit = list[rank];
-                if (WebDomains.IsAllowed(hit.Url, allowedDomains) && seen.Add(hit.Url.TrimEnd('/')))
-                    merged.Add(hit);
+                if (rank < list.Count && merged.Count < _settings.MaxResults && seen.Add(list[rank].Url.TrimEnd('/')))
+                    merged.Add(list[rank]);
             }
         }
         return merged;
@@ -57,6 +72,14 @@ public sealed class SearxngWebSearchClient(
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(_settings.SearchTimeoutSeconds));
             var response = await http.GetFromJsonAsync<SearxngResponse>(url, timeout.Token);
+            // SearXNG answers 200 even when the engines behind it refused (CAPTCHA, "too many requests", timeout).
+            // No results + refusals = the search didn't happen, which is not the same as "nothing exists".
+            if (response?.Results is not { Count: > 0 } && response?.UnresponsiveEngines is { Count: > 0 } refused)
+            {
+                logger.LogWarning("SearXNG engines didn't answer: {Engines}",
+                    string.Join("; ", refused.Select(e => string.Join(": ", e))));
+                return null;
+            }
             return [.. (response?.Results ?? [])
                 .Where(r => !string.IsNullOrWhiteSpace(r.Url))
                 .Select(r => new WebSearchResult(r.Url!, Clean(r.Title, 200), Clean(r.Content, 400)))];
@@ -79,6 +102,10 @@ public sealed class SearxngWebSearchClient(
     {
         [JsonPropertyName("results")]
         public List<SearxngResult>? Results { get; init; }
+
+        // [["duckduckgo", "CAPTCHA"], ["google", "timeout"]]
+        [JsonPropertyName("unresponsive_engines")]
+        public List<List<string>>? UnresponsiveEngines { get; init; }
     }
 
     private sealed class SearxngResult

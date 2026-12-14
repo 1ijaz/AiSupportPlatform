@@ -35,6 +35,14 @@ public sealed class AiSettings
     [Range(10, 900)]
     public int RequestTimeoutSeconds { get; init; } = 300;
 
+    // How long Ollama keeps the chat model in memory after a request (Ollama's own default is 5 minutes). Loading
+    // it again took ~40 s on this machine, which the next customer would wait for. 0 = use Ollama's default.
+    [Range(0, 1440)]
+    public int KeepAliveMinutes { get; init; } = 60;
+
+    // Load the chat model when the API starts, so the first customer doesn't wait for it.
+    public bool WarmUpOnStart { get; init; } = true;
+
     // ── Embeddings (Phase 6) ──
     // The Ollama model that turns text into vectors, e.g. "nomic-embed-text". Separate from ChatModel: embedding
     // models are small and specialised; they can't chat, and chat models make poor embeddings.

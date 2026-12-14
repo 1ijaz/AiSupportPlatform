@@ -119,6 +119,7 @@ frontend/src/
 - Web search (13.3) is opt-in per assistant (`CanSearchWeb`) and limited to the websites the business lists; the tool reads
   that list from the database, the model only supplies the search words. Page text goes back to the model as data with a note
   saying so; prices come only from schema.org product data (amounts in free text are masked); every source carries its link.
+  If a web answer has no link, the server appends "Source: …" (`ChatStreaming` + `WebSearchTools.MissingSourceLine`).
   The frontend turns http(s) links in ASSISTANT messages into new-tab links (`MessageText`, no HTML injection); links
   typed by customers stay plain text.
 - Web pages (Phase 13) are fetched only over http/https on ports 80/443; the host's resolved addresses must ALL be

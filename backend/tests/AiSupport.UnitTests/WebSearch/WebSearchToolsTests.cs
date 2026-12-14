@@ -56,10 +56,73 @@ public sealed class WebSearchToolsTests
     [InlineData("Power through your day. And your night.: } }", false)]   // seen live on dell.com
     [InlineData("Expert Insights: .rwp-ic-slides-group { flex-wrap: wrap }", false)]   // seen live on dell.com
     [InlineData("8 GB RAM", true)]
+    [InlineData("gtin13: 0", false)]   // seen live on priceoye.pk
+    [InlineData("mpn: SM-A556E", false)]
     public void Only_short_factual_specs_are_shown(string spec, bool expected) =>
         Assert.Equal(expected, WebSearchTools.UsefulSpec(spec));
 
     [Fact]
     public void Marketing_paragraphs_are_not_specs() =>
         Assert.False(WebSearchTools.UsefulSpec("Exceptional craftsmanship: " + new string('x', WebSearchTools.MaxSpecLength)));
+
+    [Fact]
+    public void Passages_with_the_product_name_and_specs_beat_marketing_text()
+    {
+        var words = WebSearchTools.QueryWords("Dell XPS 14 specifications");
+        var specs = WebSearchTools.PassageScore("XPS 14: Intel Core Ultra 7, 16 GB LPDDR5X, 512 GB SSD, 14\" 2.8K OLED, 1.36 kg", words);
+        var marketing = WebSearchTools.PassageScore("The XPS 14 delivers beauty without fragility and innovation without compromise.", words);
+        var unrelated = WebSearchTools.PassageScore("Free shipping on orders over 50. 16 GB, 512 GB.", words);
+
+        Assert.True(specs > marketing, $"{specs} vs {marketing}");
+        Assert.Equal(0, unrelated);   // none of the question's words: never picked, however many specs
+    }
+
+    [Fact]
+    public void At_most_two_passages_come_from_one_page()
+    {
+        var text = string.Join("\n\n", Enumerable.Range(1, 8).Select(i =>
+            $"Zeta Phone 9 variant {i}: 8 GB RAM, 256 GB storage, 6.7 inch screen, 5000 mAh battery. " + new string('x', 500)));
+        var long1 = new ExtractedPage("https://a.example/z9", "Zeta Phone 9", [], text);
+        var short2 = new ExtractedPage("https://b.example/z9", "Zeta Phone 9", [], "Zeta Phone 9 review: a 5000 mAh battery that lasts.");
+        (int, WebSearchResult, ExtractedPage?)[] pages =
+        [
+            (1, new WebSearchResult(long1.Url, long1.Title, ""), long1),
+            (2, new WebSearchResult(short2.Url, short2.Title, ""), short2),
+            (3, new WebSearchResult("https://c.example/z9", "Zeta Phone 9", ""), null),
+        ];
+
+        var passages = WebSearchTools.BestPassages("Zeta Phone 9 specs", pages, 3);
+
+        Assert.Equal(3, passages.Count);
+        Assert.Equal(2, passages.Count(p => p.Source == 1));
+        Assert.Contains(passages, p => p.Source == 2);
+    }
+
+    private static System.Text.Json.JsonElement Result(string json) => System.Text.Json.JsonDocument.Parse(json).RootElement;
+
+    private const string TwoSources = """
+        {"sources":[
+          {"source":1,"title":"XPS 14","url":"https://www.dell.com/xps-14","products":["XPS 14; price 1899.99 USD"]},
+          {"source":2,"title":"Review","url":"https://www.notebookcheck.net/xps-14","products":[]},
+          {"source":3,"title":"Unrelated","url":"https://www.dell.com/other","products":[]}],
+         "passages":[{"source":2,"text":"XPS 14: 16 GB"}]}
+        """;
+
+    [Fact]
+    public void An_answer_without_a_link_gets_the_sources_it_could_have_used()
+    {
+        var line = WebSearchTools.MissingSourceLine([Result(TwoSources)], "The XPS 14 costs 1899.99 USD.");
+
+        // Source 1 (product data) and 2 (a passage); 3 gave nothing to the answer.
+        Assert.Equal("\n\nSources: https://www.dell.com/xps-14, https://www.notebookcheck.net/xps-14", line);
+    }
+
+    [Fact]
+    public void Nothing_is_added_when_the_answer_has_a_link_or_the_search_gave_nothing()
+    {
+        Assert.Null(WebSearchTools.MissingSourceLine([Result(TwoSources)], "See https://www.dell.com/xps-14 for details."));
+        Assert.Null(WebSearchTools.MissingSourceLine([Result("""{"sources":[],"passages":[],"note":"Nothing found"}""")], "Not found."));
+        Assert.Null(WebSearchTools.MissingSourceLine([], "Hello"));
+        Assert.Null(WebSearchTools.MissingSourceLine([Result("\"already called\"")], "Hello"));
+    }
 }

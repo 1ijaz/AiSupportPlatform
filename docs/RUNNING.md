@@ -253,7 +253,9 @@ Follow these steps in order. Each one builds on the previous one.
    it may use, one per line (for example `samsung.com` and `dell.com`), then save. Ask in the customer chat: "What are the
    specs of the Dell XPS 14?" You see "Searching the web…", then an answer with a clickable link. Prices are quoted only
    when the shop publishes them as product data; otherwise the assistant says so and gives the link. On a CPU an answer
-   with a web search takes about 1–2 minutes.
+   with a web search takes about 1 minute. Good websites to start with: gsmarena.com, notebookcheck.net, dell.com,
+   apple.com, samsung.com, asus.com, oneplus.com, priceoye.pk, whatmobile.com.pk (tested; hp.com, lenovo.com, acer.com,
+   mi.com, bestbuy.com and others refuse automated readers).
 
 Developer extras:
 - **API explorer:** http://localhost:5080/scalar. Paste a token from `POST /api/auth/login` into the Bearer box.

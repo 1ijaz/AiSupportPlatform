@@ -28,3 +28,13 @@ outgoing:
   # How long SearXNG waits for each upstream engine. The API gives a whole search 10 s (WebSearch:SearchTimeoutSeconds).
   request_timeout: 4.0
   max_request_timeout: 8.0
+
+# Engines for general web search. The defaults here were only DuckDuckGo and Google's custom search, and both started
+# refusing this machine after heavy testing (CAPTCHA / "too many requests"). Measured with "site:" queries:
+# google and yahoo honour site: and answer in ~1.5 s; bing and mwmbl ignore site:; brave returned unusable links.
+# More engines = the search keeps working when one of them blocks us for a while.
+engines:
+  - name: google
+    disabled: false
+  - name: yahoo
+    disabled: false

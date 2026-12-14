@@ -135,7 +135,6 @@ public sealed class WebSearchToolTests(ApiFactory api)
         var sources = result.GetProperty("sources").EnumerateArray().ToList();
         Assert.Equal(2, sources.Count);
         var phone = sources.Single(s => s.GetProperty("url").GetString() == $"https://www.{domain}/zeta-phone-9");
-        Assert.Equal($"www.{domain}", phone.GetProperty("website").GetString());
         Assert.Contains("price 499.00 USD", phone.GetProperty("products")[0].GetString());
         Assert.Contains("in stock", phone.GetProperty("products")[0].GetString());
         Assert.Contains(sources, s => s.GetProperty("products")[0].GetString()!.Contains("19.99 USD"));   // currency upper-cased

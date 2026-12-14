@@ -51,6 +51,7 @@ public static class AiServiceRegistration
             .UseLogging()
             .Use(inner => new ErrorTranslatingEmbeddingGenerator(inner));
         services.AddSingleton<ITextEmbedder, TextEmbedder>();
+        services.AddHostedService<OllamaWarmUp>();
 
         return services;
     }
@@ -62,5 +63,9 @@ public static class AiServiceRegistration
         MaxOutputTokens = settings.MaxOutputTokens,
         // Mapped by OllamaSharp to Ollama's "think" flag: None = answer directly, no hidden reasoning.
         Reasoning = new ReasoningOptions { Effort = settings.EnableThinking ? ReasoningEffort.Medium : ReasoningEffort.None },
+        // Provider-specific: OllamaSharp starts from this request object, so Ollama's keep_alive can be set per call.
+        RawRepresentationFactory = settings.KeepAliveMinutes > 0
+            ? _ => new OllamaSharp.Models.Chat.ChatRequest { KeepAlive = $"{settings.KeepAliveMinutes}m" }
+            : null,
     };
 }

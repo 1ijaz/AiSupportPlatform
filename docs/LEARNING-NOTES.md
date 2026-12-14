@@ -1007,7 +1007,24 @@ data masked. Phase 10 builds agents on top of this tool layer.
 
 ---
 
+### Chunk 13.5: Making live search faster and more accurate
+- **Measure before optimising:** the API log's request timeline showed where ~100 s went: model load (~40 s when cold),
+  embedding 12 passages (~9 s), the model reading the tool result (~25 s), writing (~12 s). Search and page reads were
+  only ~8 s. Each fix targeted one of those.
+- **Keep the model loaded:** Ollama unloads a model 5 minutes after the last request by default. `keep_alive` per
+  request (60 min) plus a warm-up at startup removed the cold start.
+- **Embeddings aren't always worth it:** for product pages, exact names and spec facts ("16 GB", "5000 mAh") pick better
+  passages than meaning, and counting words costs microseconds instead of seconds.
+- **Third-party services push back:** one site: query per website per question (9 per question) got the search engines
+  to block the machine. One ordinary search usually finds the big sites already; the per-site queries are a fallback.
+  And "the engines refused" must not be reported as "nothing exists".
+- **Don't rely on a small model to follow every instruction:** it sometimes skipped the link. Anything that must always
+  be there (the source link) is added by code when missing; instructions are for what code can't check.
+
 ## Part E: Interview Notes
+- *"Your RAG chatbot is slow. Where do you start?"* Time each stage (retrieval, embedding, prompt processing, generation,
+  model loading). On local models the prompt length and cold starts usually dominate: shrink the context, keep the model
+  loaded, and drop expensive steps (like reranking) that don't measurably improve answers.
 - *"How do you debug a bad RAG answer?"* Look at what was retrieved before blaming the model: log or replay the exact
   context it received. Most bad answers come from bad retrieval (irrelevant sources, noise, missing facts), which is
   fixed in ranking and cleaning, not in the prompt.

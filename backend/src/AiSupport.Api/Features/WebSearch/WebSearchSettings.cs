@@ -15,13 +15,21 @@ public sealed class WebSearchSettings
     [Required]
     public Uri SearxngEndpoint { get; init; } = new("http://localhost:8888");
 
-    // Results asked for per search (after filtering to the allowed domains).
-    [Range(1, 20)]
-    public int MaxResults { get; init; } = 6;
+    // Results collected per search, from all domains (after filtering to the allowed domains). The tool then ranks
+    // them by the question's words and reads the best PagesToRead, so a bigger pool means better picks.
+    [Range(1, 50)]
+    public int MaxResults { get; init; } = 20;
 
-    // How many of the allowed domains are searched at once (one "site:" query per domain, in parallel).
+    // If the ordinary search already finds this many results on the allowed websites, the per-website "site:" searches
+    // are skipped (faster, and far fewer requests to the engines, which block heavy users).
+    [Range(1, 20)]
+    public int MinResultsFromBroadSearch { get; init; } = 2;
+
+    // How many of the allowed domains are searched at once (one "site:" query per domain, in parallel; engines don't
+    // support "site:a OR site:b"). Equal to the most an assistant may have (Assistant.MaxWebSearchDomains), so every
+    // allowed website is searched.
     [Range(1, 10)]
-    public int MaxDomainsPerSearch { get; init; } = 5;
+    public int MaxDomainsPerSearch { get; init; } = 10;
 
     // Language hint for the engines ("en", "en-US", "all", ...).
     [Required]
@@ -36,7 +44,7 @@ public sealed class WebSearchSettings
     public int PagesToRead { get; init; } = 3;
 
     [Range(1, 60)]
-    public int PageTimeoutSeconds { get; init; } = 8;
+    public int PageTimeoutSeconds { get; init; } = 6;   // the slowest page holds up the answer
 
     // A page bigger than this is cut off (product pages are usually 100-800 KB of HTML).
     [Range(10_000, 10_000_000)]
@@ -57,7 +65,7 @@ public sealed class WebSearchSettings
     [Range(0, 1440)]
     public int CacheMinutes { get; init; } = 30;
 
-    // Passages (chunks of the pages' text) handed to the model per search, chosen by similarity to the question.
+    // Passages (chunks of the pages' text) handed to the model per search, chosen by the question's words and specs.
     [Range(1, 10)]
     public int PassagesPerSearch { get; init; } = 3;
 }
